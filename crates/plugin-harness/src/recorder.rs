@@ -1522,6 +1522,9 @@ impl Platform for Recorder {
             return tweak.check_desktop(host.names());
          }
 
+         if matches!(host, Host::Ios) && tweak == Tweak::YoutubeEmbedAds {
+            return Err(UiRefusal::NotOnThisPlatform);
+         }
          MobileTweak::try_from(tweak).map(drop)
       })?;
 
