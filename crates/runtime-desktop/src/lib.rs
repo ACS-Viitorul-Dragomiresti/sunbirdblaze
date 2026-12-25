@@ -1489,6 +1489,8 @@ impl Platform for Desktop {
          Tweak::ExpandedMessageToolbar => Hold::ExpandedMessageToolbar,
          Tweak::PlainFolderIcons => Hold::PlainFolders,
          Tweak::Folders(act) => Hold::Folders(act),
+         Tweak::VoiceMessageSpectrum => Hold::VoiceSpectrum,
+         Tweak::VoiceMessageWave => Hold::VoiceWave,
          Tweak::QuickReactions(count) => Hold::QuickReactions(count),
          Tweak::StreamCodecs(options) => return phoenix_runtime::codecs::take(options),
          Tweak::SoundVolume(percent) => Hold::SoundVolume(percent),
