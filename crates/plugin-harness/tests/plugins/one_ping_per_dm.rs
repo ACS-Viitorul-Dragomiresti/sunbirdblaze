@@ -35,3 +35,27 @@ scenario!(only_a_confirmed_read_resets_the_dm, |app| {
    );
    assert_eq!(app.tweaks(), [Tweak::SilenceAlert(903)]);
 });
+
+scenario!(group_mentions_and_read_receipts, |app| {
+   app.setting("channelToAffect").pick("group_dm");
+   app.setting("allowMentions").switch(true);
+   app.setting("allowEveryone").switch(true);
+   let user = app.user().id();
+   let send = |id: u64, kind: u8, extra: &str| {
+      app.gateway_json(
+         Event::MessageCreate,
+         &format!(
+            r#"{{"id":"{id}","channel_id":"{kind}","channel_type":{kind},"author":{{"id":"{user}"}}{extra}}}"#
+         ),
+      );
+   };
+   send(900, 1, "");
+   send(901, 1, "");
+   send(902, 3, "");
+   send(903, 3, r#","mention_everyone":true"#);
+   send(904, 3, &format!(r#","mentions":[{{"id":"{}"}}]"#, app.me()));
+   send(905, 3, "");
+   app.gateway_json(Event::MessageAck, r#"{"channel_id":"3","message_id":"905"}"#);
+   send(906, 3, "");
+   assert_eq!(app.tweaks(), [Tweak::SilenceAlert(905)]);
+});
