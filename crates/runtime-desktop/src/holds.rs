@@ -77,6 +77,7 @@ pub enum Hold {
    Autoscroll,
    NativeTitlebar,
    NoMessageFade,
+   StillTypingDots,
    RoleColors(RoleColorPlace),
    NoUnblockToJump,
    CtrlEnterSend,
@@ -132,6 +133,7 @@ impl Hold {
          Self::Autoscroll => "middle-click scrolling",
          Self::NativeTitlebar => "titlebar",
          Self::NoMessageFade => "message fade",
+         Self::StillTypingDots => "typing dots",
          Self::RoleColors(RoleColorPlace::Mentions) => "mention role colors",
          Self::RoleColors(RoleColorPlace::MemberList) => "member list role colors",
          Self::RoleColors(RoleColorPlace::VoiceUsers) => "voice user role colors",
@@ -258,11 +260,13 @@ pub fn take(owner: &str, hold: Hold) -> Option<u64> {
       #[cfg(not(any(x86_desktop, arm64_desktop)))]
       Hold::GifPaste => false,
       #[cfg(all(x86_desktop, windows))]
+      Hold::StillTypingDots => crate::typing_dots::ready(),
+      #[cfg(all(x86_desktop, windows))]
       Hold::ActiveAccountBadge => crate::unread_badge::active::ready(),
       #[cfg(all(x86_desktop, windows))]
       Hold::ExpandedMessageToolbar => crate::message_toolbar::expanded::ready(),
       #[cfg(not(all(x86_desktop, windows)))]
-      Hold::ActiveAccountBadge | Hold::ExpandedMessageToolbar => false,
+      Hold::ActiveAccountBadge | Hold::ExpandedMessageToolbar | Hold::StillTypingDots => false,
       Hold::PlainFolders => folder_icons::plain_ready(),
       Hold::Folders(_) => crate::folder_toggle::ready(),
       #[cfg(all(x86_desktop, any(windows, target_os = "linux")))]
@@ -363,6 +367,7 @@ fn drop_where(gone: impl Fn(&Held) -> bool) {
          | Hold::FolderColumn
          | Hold::HorizontalServers(_)
          | Hold::NoMessageFade
+         | Hold::StillTypingDots
          | Hold::RoleColors(_)
          | Hold::NoDeleteConfirm
          | Hold::NativeTitlebar
@@ -440,6 +445,8 @@ fn apply(held: &[Held]) {
    crate::delete_confirm::skip(held.iter().any(|entry| entry.hold == Hold::NoDeleteConfirm));
    #[cfg(x86_desktop)]
    crate::message_fade::enable(held.iter().any(|entry| entry.hold == Hold::NoMessageFade));
+   #[cfg(all(windows, x86_desktop))]
+   crate::typing_dots::enable(held.iter().any(|entry| entry.hold == Hold::StillTypingDots));
    #[cfg(any(x86_desktop, target_os = "macos"))]
    crate::ctrl_enter::enable(held.iter().any(|entry| entry.hold == Hold::CtrlEnterSend));
    #[cfg(any(x86_desktop, arm64_desktop))]

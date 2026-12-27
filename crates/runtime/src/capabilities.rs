@@ -110,6 +110,7 @@ impl TryFrom<Tweak> for MobileTweak {
          | Tweak::WheelLineHeight
          | Tweak::MiddleClickAutoscroll
          | Tweak::NoAnimationMessageFade
+         | Tweak::NoAnimationTypingDots
          | Tweak::RoleColors(_)
          | Tweak::NoUnblockToJump
          | Tweak::CtrlEnterSend
@@ -163,6 +164,7 @@ impl Tweak {
          | Self::ActiveAccountBadge
          | Self::SilenceAlert(_)
          | Self::NoUnblockToJump
+         | Self::NoAnimationTypingDots
             if (os, arch) != ("windows", "x86_64") =>
          {
             Err(UiRefusal::NotOnThisPlatform)
@@ -254,8 +256,12 @@ mod tests {
    }
 
    #[test]
-   fn toolbar_and_taskbar_tweaks_are_windows_x64_only() {
-      for name in ["expanded-message-toolbar", "active-account-badge"] {
+   fn windows_x64_only_tweaks() {
+      for name in [
+         "expanded-message-toolbar",
+         "active-account-badge",
+         "no-animation-typing-dots",
+      ] {
          let tweak = name.parse::<Tweak>().unwrap();
          assert!(tweak.check_desktop(("windows", "x86_64")).is_ok());
          assert!(tweak.check_desktop(("windows", "aarch64")).is_err());

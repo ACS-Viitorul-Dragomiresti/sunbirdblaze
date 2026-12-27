@@ -228,6 +228,8 @@ pub enum Tweak {
    MiddleClickAutoscroll,
    /// New and deleted messages appear and disappear without fading.
    NoAnimationMessageFade,
+   /// Draw the native typing dots in their still state on Windows x86-64.
+   NoAnimationTypingDots,
    /// Use a member or role's color in an otherwise plain label.
    RoleColors(RoleColorPlace),
    /// Jump goes straight to a blocked or ignored person's message without
@@ -382,6 +384,7 @@ impl FromStr for Tweak {
          "wheel-line-height" => Self::WheelLineHeight,
          "middle-click-autoscroll" => Self::MiddleClickAutoscroll,
          "no-animation-message-fade" => Self::NoAnimationMessageFade,
+         "no-animation-typing-dots" => Self::NoAnimationTypingDots,
          "role-color-mentions" => Self::RoleColors(RoleColorPlace::Mentions),
          "role-color-member-list" => Self::RoleColors(RoleColorPlace::MemberList),
          "role-color-voice-users" => Self::RoleColors(RoleColorPlace::VoiceUsers),

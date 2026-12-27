@@ -148,6 +148,7 @@ mod timestamps;
 #[cfg(target_os = "linux")]
 mod titlebar;
 mod toolbar;
+#[cfg(all(windows, x86_desktop))] mod typing_dots;
 mod unread_badge;
 mod user_link;
 mod user_panel;
@@ -697,6 +698,8 @@ pub fn prepare(home: &Path) -> Result<(), Error> {
    feature("message_alerts", || message_alerts::install(&image, &ix));
    #[cfg(x86_desktop)]
    feature("message_fade", || message_fade::install(&image, &ix));
+   #[cfg(all(windows, x86_desktop))]
+   feature("typing_dots", || typing_dots::install(&image, &ix));
    #[cfg(x86_desktop)]
    feature("char_count", || char_count::install(&image, &ix));
    #[cfg(all(x86_desktop, not(target_os = "macos")))]
@@ -1497,6 +1500,7 @@ impl Platform for Desktop {
          Tweak::NativeTitlebar => Hold::NativeTitlebar,
          Tweak::MiddleClickAutoscroll => Hold::Autoscroll,
          Tweak::NoAnimationMessageFade => Hold::NoMessageFade,
+         Tweak::NoAnimationTypingDots => Hold::StillTypingDots,
          Tweak::RoleColors(place) => Hold::RoleColors(place),
          Tweak::NoUnblockToJump => Hold::NoUnblockToJump,
          Tweak::CtrlEnterSend => Hold::CtrlEnterSend,
