@@ -1837,12 +1837,24 @@ declare namespace Phoenix {
         high: number;
         /// `low` never passes `high`, so the pair stays in order.
         onSlide(low: number, high: number): void;
-      }));
+      })
+    /// A list with `lines` beside it, each side scrolling on its own. `onPress` picks an item by
+    /// updating the page with it `selected` and its own lines. `width` is the list's (205 pixels
+    /// by default), `height` the most either side takes (340 by default), and `dot` an 0xRRGGBB
+    /// color drawn ahead of its line, as a role's is.
+    | {
+        type: "panes";
+        width?: number;
+        height?: number;
+        items: { label: string; selected?: boolean; onPress(): void }[];
+        lines: { text: string; style?: "heading" | "body" | "label" | "muted"; dot?: number }[];
+      });
 
   interface PageHandle {
     close(): void;
-    /// Redraws a page opened with `view`.
-    update?(view: MountNode): void;
+    /// Redraws the page in place: on mobile one opened with `view`, on desktop one opened with
+    /// `sections`. Desktop returns false once the page is closed.
+    update?(page: MountNode | { title: string; sections: PageSection[] }): boolean | void;
   }
 
   /// Unmounts when called.

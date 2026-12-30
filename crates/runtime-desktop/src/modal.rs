@@ -1356,6 +1356,13 @@ fn forget_field_lives(owner: u64, kept: &HashSet<usize>) -> Vec<String> {
    forgotten
 }
 
+/// The page a [`ModalSection::Tree`] among the sections of JS page `owner` is
+/// drawn as, apart from wasm pages and [`page_outside_modal`], whose numbers
+/// overlap.
+pub const fn section_tree(owner: u64) -> u64 {
+   (1 << 60) | owner
+}
+
 /// Hands a closed page's or panel's text box entities to the boxes drawn
 /// next. `sections` names the owner of a JS page's section boxes and `nodes`
 /// every tree that drew some. Only the spaces it drew in are named, since
@@ -1371,6 +1378,7 @@ pub fn recycle_fields(sections: Option<u64>, nodes: &[u64]) {
    }
    if let Some(page) = sections {
       forget_field_lives(page, &HashSet::new());
+      crate::scrolling::recycle(&format!("sunbird-tree-{}-", section_tree(page)));
    }
    let mut fields = PAGE_FIELDS.lock().unwrap_or_else(PoisonError::into_inner);
    let mut free = FREE_FIELDS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -2917,7 +2925,7 @@ fn uncover(closing: &ActiveModal) -> Option<ActiveModal> {
    }
 }
 
-/// Swaps the sections of page `id`, on screen or under a choose dialog.
+/// Swaps the sections of page `id`, on screen or under a dialog.
 /// False when that page is gone.
 pub fn replace_page(id: u64, mut spec: PageModalSpec) -> bool {
    let mut guard = active_modal();
@@ -2927,7 +2935,15 @@ pub fn replace_page(id: u64, mut spec: PageModalSpec) -> bool {
          | ActiveModal::Choice {
             under: Some((cur, spec)),
             ..
-         },
+         }
+         | ActiveModal::InstallUrl(InstallUrlModal {
+            under: Some((cur, spec)),
+            ..
+         })
+         | ActiveModal::CodeEditor(CodeEditorModal {
+            under: Some((cur, spec)),
+            ..
+         }),
       ) if *cur == id => spec,
       _ => return false,
    };
