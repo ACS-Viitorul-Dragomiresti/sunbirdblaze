@@ -5,8 +5,6 @@
 //! panel rectangles plus child-content cut-outs so text and controls remain
 //! sharp above KWin's blur region.
 
-use crate::os::DesktopOs;
-
 use std::{
    cell::RefCell,
    ffi::c_void,
@@ -16,6 +14,8 @@ use std::{
       Ordering,
    },
 };
+
+use crate::os::DesktopOs;
 
 /// One rectangle in GPUI's scaled-pixel coordinate space.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
