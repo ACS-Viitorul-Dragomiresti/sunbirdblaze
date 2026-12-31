@@ -242,7 +242,9 @@ mod abi {
       let _guard = unsafe { super::scale_scene_radii(a1) };
       let _draw = super::NativeDraw::enter(a0);
       // SAFETY: forwarding all six register arguments to `orig`.
-      unsafe { orig(a0, a1, a2, a3, a4, a5) }
+      let result = unsafe { orig(a0, a1, a2, a3, a4, a5) };
+      crate::elements::glass_wayland::present_frame();
+      result
    }
 }
 
