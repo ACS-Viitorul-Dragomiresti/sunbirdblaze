@@ -527,7 +527,7 @@ fn hooks(sheet: Option<&Sheet>) -> [(&'static Hook, bool); 7] {
    [
       (
          &layout::DIV,
-         sheet.is_some_and(lays_out) || inspecting() || crate::edits::clicking() || lens || row || sheet.is_some_and(|sheet| sheet.rules.iter().any(|rule| rule.props.iter().any(|prop| matches!(prop, Prop::BackdropBlur(_))))),
+         sheet.is_some_and(lays_out) || inspecting() || crate::edits::clicking() || lens || row,
       ),
       // The request also reads the rem size, which painted `px` follow.
       (
