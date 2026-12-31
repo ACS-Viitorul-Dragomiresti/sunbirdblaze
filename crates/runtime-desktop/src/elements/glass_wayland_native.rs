@@ -895,16 +895,18 @@ impl State {
             self.api.region,
             &mut input_region_args,
          );
-         if !input_region.is_null() {
-            let mut input_args = [input_region as u64];
-            self.request(
-               popup.surface,
-               SURFACE_SET_INPUT_REGION,
-               ptr::null(),
-               &mut input_args,
-            );
-            self.destroy_request(input_region, REGION_DESTROY);
+         if input_region.is_null() {
+            self.destroy_popup(popup);
+            return None;
          }
+         let mut input_args = [input_region as u64];
+         self.request(
+            popup.surface,
+            SURFACE_SET_INPUT_REGION,
+            ptr::null(),
+            &mut input_args,
+         );
+         self.destroy_request(input_region, REGION_DESTROY);
 
          let mut xdg_surface_args = [0_u64, popup.surface as u64];
          popup.xdg_surface = self.request(
