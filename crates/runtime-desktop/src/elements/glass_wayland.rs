@@ -266,7 +266,7 @@ pub fn present_frame() {
       // more present so repaint can clear its fill only after this geometry
       // has a matching, configured compositor popup.
       if ready != was_ready {
-         crate::frames::present_again(true);
+         crate::os::Os::request_frames();
       }
       return;
    }
