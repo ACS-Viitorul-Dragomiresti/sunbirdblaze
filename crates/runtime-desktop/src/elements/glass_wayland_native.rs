@@ -1166,12 +1166,22 @@ fn draw_material(buffer: &mut Buffer, panel: Panel, origin_x: i32, origin_y: i32
    let radii = panel.radii.map(|r| r / scale);
    let logical_width = width as f32 / buffer_scale;
    let logical_height = height as f32 / buffer_scale;
-   let local_holes = holes.iter().map(|rect| Rect {
-      x: rect.x / scale - origin_x as f32,
-      y: rect.y / scale - origin_y as f32,
-      width: rect.width / scale,
-      height: rect.height / scale,
-   }).collect::<Vec<_>>();
+   // Rasterize the foreground cut-outs once. Testing hundreds of glyph
+   // rectangles for every material pixel is needlessly expensive.
+   let mut hole_mask = vec![0_u8; width * height];
+   for rect in holes {
+      let x0 = ((rect.x / scale - origin_x as f32) * buffer_scale)
+         .floor().clamp(0.0, width as f32) as usize;
+      let y0 = ((rect.y / scale - origin_y as f32) * buffer_scale)
+         .floor().clamp(0.0, height as f32) as usize;
+      let x1 = (((rect.x + rect.width) / scale - origin_x as f32) * buffer_scale)
+         .ceil().clamp(0.0, width as f32) as usize;
+      let y1 = (((rect.y + rect.height) / scale - origin_y as f32) * buffer_scale)
+         .ceil().clamp(0.0, height as f32) as usize;
+      for row in y0..y1 {
+         hole_mask[row * width + x0..row * width + x1].fill(1);
+      }
+   }
    let pixels = unsafe { std::slice::from_raw_parts_mut(buffer.data.cast::<u32>(), width * height) };
    for py in 0..height {
       let y = (py as f32 + 0.5) / buffer_scale;
@@ -1179,7 +1189,7 @@ fn draw_material(buffer: &mut Buffer, panel: Panel, origin_x: i32, origin_y: i32
          let x = (px as f32 + 0.5) / buffer_scale;
          let index = py * width + px;
          if inside_rounded_rect(x, y, logical_width, logical_height, radii)
-            && !local_holes.iter().any(|hole| x >= hole.x && y >= hole.y && x < hole.right() && y < hole.bottom())
+            && hole_mask[index] == 0
          {
             // Directional top-left sheen and a restrained lower-edge shadow.
             let diagonal = (1.0 - (x / logical_width * 0.62 + y / logical_height * 0.70)).clamp(0.0, 1.0);
