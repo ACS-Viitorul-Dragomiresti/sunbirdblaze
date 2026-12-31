@@ -17,6 +17,9 @@ use crate::{
 #[derive(Clone, Debug, PartialEq)]
 pub enum Prop {
    Background(Color),
+   /// Requests a per-element backdrop sample blurred by this many screen pixels.
+   /// Parsed as a positive finite length; the desktop renderer owns execution.
+   BackdropBlur(f32),
    /// The color of a solid background Discord set itself, its alpha times
    /// the tint's.
    BackgroundTint(Color),
@@ -223,6 +226,17 @@ pub(crate) fn declaration(name: &str, text: &str) -> Result<Vec<Prop>, String> {
       return props;
    }
    let prop = match name {
+      "backdrop-filter" => {
+         let value = one()?;
+         let radius = value
+            .strip_prefix("blur(")
+            .and_then(|v| v.strip_suffix(")"))
+            .and_then(|v| v.strip_suffix("px"))
+            .and_then(|v| v.parse::<f32>().ok())
+            .filter(|v| v.is_finite() && (0.0..=64.0).contains(v))
+            .ok_or("backdrop-filter currently accepts blur(0px..64px) only")?;
+         Prop::BackdropBlur(radius)
+      },
       "background" | "background-color" => Prop::Background(color(one()?)?),
       "background-tint" => Prop::BackgroundTint(color(one()?)?),
       "color" => Prop::TextColor(color(one()?)?),
@@ -483,6 +497,16 @@ pub(crate) const fn accepts(target: Target, block: Block, prop: &Prop) -> bool {
 #[cfg(test)]
 mod tests {
    use super::*;
+
+   #[test]
+   fn backdrop_filter_reads_a_bounded_blur_radius() {
+      assert_eq!(declaration("backdrop-filter", "blur(18px)").expect("blur"), [
+         Prop::BackdropBlur(18.0)
+      ]);
+      for invalid in ["saturate(165%)", "blur(-1px)", "blur(65px)", "blur(2rem)", "blur(nanpx)"] {
+         assert!(declaration("backdrop-filter", invalid).is_err(), "{invalid}");
+      }
+   }
 
    #[test]
    fn shorthands_spread_over_sides_and_corners_as_css_does() {
