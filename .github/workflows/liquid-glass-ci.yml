@@ -57,19 +57,21 @@ jobs:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build production Linux x86-64 loader
-        run: nix build .#site-local.parts.linux-x86_64 -L
+        run: nix build .#linux-loader -L
 
       - name: Verify and stage loader
         run: |
           mkdir -p dist
-          cp result/libphoenix-linux-x86_64.so dist/libphoenix-linux-x86_64.so
-          file dist/libphoenix-linux-x86_64.so
-          readelf -h dist/libphoenix-linux-x86_64.so
-          sha256sum dist/libphoenix-linux-x86_64.so
+          cp result/libphoenix-linux-x86_64.so dist/libphoenix.so
+          cp result/version dist/version
+          file dist/libphoenix.so
+          readelf -h dist/libphoenix.so
+          sha256sum dist/libphoenix.so > dist/SHA256SUMS
+          cat dist/version dist/SHA256SUMS
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: sunbird-linux-x86_64-liquid-glass-${{ github.sha }}
-          path: dist/libphoenix-linux-x86_64.so
+          path: dist/
           if-no-files-found: error
           retention-days: 7
