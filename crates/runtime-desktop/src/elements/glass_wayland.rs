@@ -9,7 +9,6 @@ use std::{
    cell::RefCell,
    ffi::c_void,
    sync::{
-      OnceLock,
       atomic::{
          AtomicBool,
          AtomicPtr,
@@ -78,7 +77,7 @@ thread_local! {
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static PARENT_XDG_SURFACE: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
-static WARNED_NO_PARENT: OnceLock<()> = OnceLock::new();
+static PARENT_WL_SURFACE: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 
 /// Whether the active theme contains a per-element blur declaration.
 pub fn active() -> bool {
@@ -96,7 +95,7 @@ pub fn set_active(active: bool) {
 /// Remembers the first xdg_surface created by GPUI. On Wayland this is the
 /// main Discord window; later xdg_surfaces are generally popups.
 pub fn note_xdg_surface(proxy: *mut c_void) {
-   if proxy.is_null() || !active() {
+   if proxy.is_null() {
       return;
    }
    let _ = PARENT_XDG_SURFACE.compare_exchange(
@@ -105,6 +104,24 @@ pub fn note_xdg_surface(proxy: *mut c_void) {
       Ordering::AcqRel,
       Ordering::Acquire,
    );
+}
+
+/// Remembers the first Wayland surface, which belongs to the main GPUI window.
+pub fn note_surface(proxy: *mut c_void) {
+   if proxy.is_null() {
+      return;
+   }
+   let _ = PARENT_WL_SURFACE.compare_exchange(
+      std::ptr::null_mut(),
+      proxy,
+      Ordering::AcqRel,
+      Ordering::Acquire,
+   );
+}
+
+/// Returns the captured main wl_surface, or null until GPUI creates it.
+pub fn parent_surface() -> *mut c_void {
+   PARENT_WL_SURFACE.load(Ordering::Acquire)
 }
 
 /// Returns the captured main xdg_surface, or null until GPUI creates it.
