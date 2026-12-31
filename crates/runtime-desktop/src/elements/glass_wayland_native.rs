@@ -132,6 +132,7 @@ const XDG_SURFACE_GET_POPUP: u32 = 2;
 const XDG_SURFACE_SET_WINDOW_GEOMETRY: u32 = 3;
 const XDG_SURFACE_ACK_CONFIGURE: u32 = 4;
 const XDG_POPUP_DESTROY: u32 = 0;
+const XDG_POPUP_REPOSITION: u32 = 2;
 const EXT_MANAGER_GET_EFFECT: u32 = 1;
 const EXT_EFFECT_DESTROY: u32 = 0;
 const EXT_EFFECT_SET_REGION: u32 = 1;
@@ -153,7 +154,9 @@ static GLOBAL_COMPOSITOR: AtomicU32 = AtomicU32::new(0);
 static GLOBAL_COMPOSITOR_VERSION: AtomicU32 = AtomicU32::new(0);
 static GLOBAL_SHM: AtomicU32 = AtomicU32::new(0);
 static GLOBAL_XDG_WM_BASE: AtomicU32 = AtomicU32::new(0);
+static GLOBAL_XDG_WM_BASE_VERSION: AtomicU32 = AtomicU32::new(0);
 static GLOBAL_EXT_MANAGER: AtomicU32 = AtomicU32::new(0);
+static NEXT_REPOSITION_TOKEN: AtomicU32 = AtomicU32::new(1);
 static GLOBAL_KDE_MANAGER: AtomicU32 = AtomicU32::new(0);
 static REPORTED_NO_BLUR: AtomicBool = AtomicBool::new(false);
 static EXT_CAN_BLUR_NOW: AtomicBool = AtomicBool::new(false);
@@ -487,6 +490,7 @@ struct State {
    compositor:      *mut c_void,
    shm:             *mut c_void,
    wm_base:         *mut c_void,
+   wm_base_version: u32,
    blur_manager:    *mut c_void,
    blur_is_kde:     bool,
    popups:          Vec<Box<Popup>>,
@@ -550,6 +554,7 @@ unsafe extern "C" fn registry_global(
    } else if interface == SHM_NAME {
       &GLOBAL_SHM
    } else if interface == XDG_WM_BASE_NAME {
+      GLOBAL_XDG_WM_BASE_VERSION.store(version, Ordering::Release);
       &GLOBAL_XDG_WM_BASE
    } else if interface == EXT_MANAGER_NAME {
       &GLOBAL_EXT_MANAGER
@@ -691,6 +696,7 @@ impl State {
          compositor: ptr::null_mut(),
          shm: ptr::null_mut(),
          wm_base: ptr::null_mut(),
+         wm_base_version: 0,
          blur_manager: ptr::null_mut(),
          blur_is_kde: false,
          popups: Vec::new(),
@@ -720,10 +726,13 @@ impl State {
       }
       if self.wm_base.is_null() {
          let name = GLOBAL_XDG_WM_BASE.load(Ordering::Acquire);
-         if name != 0 {
-            self.wm_base =
-               unsafe { bind(self.api, self.registry, name, self.protocol.xdg_wm_base, 1) };
+         let version = GLOBAL_XDG_WM_BASE_VERSION.load(Ordering::Acquire).min(6);
+         if name != 0 && version != 0 {
+            self.wm_base = unsafe {
+               bind(self.api, self.registry, name, self.protocol.xdg_wm_base, version)
+            };
             if !self.wm_base.is_null() {
+               self.wm_base_version = version;
                unsafe {
                   (self.api.add_listener)(
                      self.wm_base,
@@ -803,6 +812,46 @@ impl State {
       }
    }
 
+   fn create_positioner(&self, panel: Panel, scale: f32) -> Option<*mut c_void> {
+      let x = (panel.bounds.x / scale).round() as i32;
+      let y = (panel.bounds.y / scale).round() as i32;
+      let width = (panel.bounds.width / scale).ceil().max(1.0) as i32;
+      let height = (panel.bounds.height / scale).ceil().max(1.0) as i32;
+      unsafe {
+         let mut args = [0_u64];
+         let positioner = self.request(
+            self.wm_base,
+            XDG_WM_BASE_CREATE_POSITIONER,
+            self.protocol.xdg_positioner,
+            &mut args,
+         );
+         if positioner.is_null() {
+            return None;
+         }
+         let mut size = [width as u64, height as u64];
+         self.request(positioner, XDG_POSITIONER_SET_SIZE, ptr::null(), &mut size);
+         let mut anchor_rect = [x as u64, y as u64, 1, 1];
+         self.request(
+            positioner,
+            XDG_POSITIONER_SET_ANCHOR_RECT,
+            ptr::null(),
+            &mut anchor_rect,
+         );
+         let mut anchor = [5_u64]; // top-left
+         self.request(positioner, XDG_POSITIONER_SET_ANCHOR, ptr::null(), &mut anchor);
+         let mut gravity = [8_u64]; // bottom-right from the panel's top-left anchor
+         self.request(positioner, XDG_POSITIONER_SET_GRAVITY, ptr::null(), &mut gravity);
+         let mut constraints = [0_u64];
+         self.request(
+            positioner,
+            XDG_POSITIONER_SET_CONSTRAINT_ADJUSTMENT,
+            ptr::null(),
+            &mut constraints,
+         );
+         Some(positioner)
+      }
+   }
+
    fn create_popup(&mut self, panel: Panel, scale: f32) -> Option<Box<Popup>> {
       let panel_rect = Rect {
          x:      panel.bounds.x / scale,
@@ -819,56 +868,10 @@ impl State {
       popup.actual_y = y;
       popup.actual_width = width;
       popup.actual_height = height;
+      popup.positioner = self.create_positioner(panel, scale)?;
       let ptr = (&mut *popup) as *mut Popup;
 
       unsafe {
-         let mut positioner_args = [0_u64];
-         popup.positioner = self.request(
-            self.wm_base,
-            XDG_WM_BASE_CREATE_POSITIONER,
-            self.protocol.xdg_positioner,
-            &mut positioner_args,
-         );
-         if popup.positioner.is_null() {
-            return None;
-         }
-
-         let mut size_args = [width as u64, height as u64];
-         self.request(
-            popup.positioner,
-            XDG_POSITIONER_SET_SIZE,
-            ptr::null(),
-            &mut size_args,
-         );
-         let mut anchor_args = [x as u64, y as u64, 1, 1];
-         self.request(
-            popup.positioner,
-            XDG_POSITIONER_SET_ANCHOR_RECT,
-            ptr::null(),
-            &mut anchor_args,
-         );
-         let mut anchor = [5_u64]; // top-left
-         self.request(
-            popup.positioner,
-            XDG_POSITIONER_SET_ANCHOR,
-            ptr::null(),
-            &mut anchor,
-         );
-         let mut gravity = [8_u64]; // bottom-right from the panel's top-left anchor
-         self.request(
-            popup.positioner,
-            XDG_POSITIONER_SET_GRAVITY,
-            ptr::null(),
-            &mut gravity,
-         );
-         let mut constraints = [0_u64];
-         self.request(
-            popup.positioner,
-            XDG_POSITIONER_SET_CONSTRAINT_ADJUSTMENT,
-            ptr::null(),
-            &mut constraints,
-         );
-
          let mut surface_args = [0_u64];
          popup.surface = self.request(
             self.compositor,
@@ -986,6 +989,45 @@ impl State {
       }
 
       Some(popup)
+   }
+
+   /// Repositions an existing xdg_popup without destroying its Wayland
+   /// surface. xdg_popup.reposition was added in xdg_wm_base version 3.
+   fn reposition_popup(&self, popup: &mut Popup, panel: Panel, scale: f32) -> bool {
+      if self.wm_base_version < 3 || popup.done {
+         return false;
+      }
+      let Some(positioner) = self.create_positioner(panel, scale) else {
+         return false;
+      };
+
+      // An earlier configure must be acknowledged before asking for another.
+      if let Some(serial) = popup.configure_serial.take() {
+         unsafe {
+            let mut ack = [u64::from(serial)];
+            self.request(
+               popup.xdg_surface,
+               XDG_SURFACE_ACK_CONFIGURE,
+               ptr::null(),
+               &mut ack,
+            );
+         }
+      }
+
+      let token = NEXT_REPOSITION_TOKEN.fetch_add(1, Ordering::Relaxed).max(1);
+      unsafe {
+         let mut args = [positioner as u64, u64::from(token)];
+         self.request(popup.popup, XDG_POPUP_REPOSITION, ptr::null(), &mut args);
+         self.destroy_request(positioner, XDG_POSITIONER_DESTROY);
+      }
+
+      popup.requested = panel;
+      popup.configured = false;
+      popup.configure_serial = None;
+      popup.render_nudges = 0;
+      popup.region_hash = 0;
+      popup.material_hash = 0;
+      true
    }
 
    fn ensure_buffer(&mut self, popup: &mut Popup) -> bool {
@@ -1194,8 +1236,7 @@ impl State {
    fn update_popup(&mut self, popup: &mut Popup, panel: Panel, frame: &Frame) {
       let holes = glass_wayland::cutouts(frame, panel);
       let region_hash = hash_geometry(panel, &holes);
-      if popup.configure_serial.is_some() {
-         let serial = popup.configure_serial.take().unwrap_or(0);
+      if let Some(serial) = popup.configure_serial.take() {
          unsafe {
             let mut ack = [u64::from(serial)];
             self.request(
@@ -1203,6 +1244,18 @@ impl State {
                XDG_SURFACE_ACK_CONFIGURE,
                ptr::null(),
                &mut ack,
+            );
+            let mut geometry = [
+               0_u64,
+               0,
+               popup.actual_width.max(1) as u64,
+               popup.actual_height.max(1) as u64,
+            ];
+            self.request(
+               popup.xdg_surface,
+               XDG_SURFACE_SET_WINDOW_GEOMETRY,
+               ptr::null(),
+               &mut geometry,
             );
          }
          popup.configured = true;
@@ -1289,7 +1342,7 @@ impl State {
       }
    }
 
-   fn present(&mut self, frame: Frame) -> bool {
+   fn present(&mut self, frame: Frame) -> Vec<Panel> {
       self.bind_globals();
       self.collect_retired_buffers();
       if !self.ready() {
@@ -1297,7 +1350,7 @@ impl State {
          for popup in old.into_iter().rev() {
             self.destroy_popup(popup);
          }
-         return false;
+         return Vec::new();
       }
 
       const MAX_GLASS_PANELS: usize = 12;
@@ -1308,7 +1361,7 @@ impl State {
          for popup in old.into_iter().rev() {
             self.destroy_popup(popup);
          }
-         return false;
+         return Vec::new();
       }
       let panels = frame.panels.clone();
       let parent_surface = glass_wayland::parent_surface();
@@ -1317,43 +1370,47 @@ impl State {
       } else {
          crate::shortcuts::linux::surface_scale(parent_surface.addr()).clamp(1.0, 4.0)
       };
-      if panels.len() != self.popups.len()
-         || self.popups.iter().zip(&panels).any(|(popup, panel)| {
-            !same_panel_rect(popup.requested, *panel)
-               || popup.done
-               || (popup.scale - scale).abs() > 0.01
-         })
-      {
-         let old = std::mem::take(&mut self.popups);
-         for popup in old.into_iter().rev() {
-            self.destroy_popup(popup);
-         }
-         for panel in panels.iter().copied() {
-            if let Some(popup) = self.create_popup(panel, scale) {
-               self.popups.push(popup);
-            }
-         }
-      }
+
+      // Keep surfaces whose selector identity is still present. Reposition
+      // only the panel whose bounds changed; never tear down unrelated panels.
+      self.reconcile_popups(&panels, scale);
 
       let mut popups = std::mem::take(&mut self.popups);
-      for (popup, panel) in popups.iter_mut().zip(panels.iter().copied()) {
-         self.update_popup(popup, panel, &frame);
+      for popup in &mut popups {
+         if let Some(panel) = panels.iter().copied().find(|panel| {
+            same_panel_identity(popup.requested, *panel)
+               && popup.requested.order == panel.order
+         }) {
+            self.update_popup(popup, panel, &frame);
+         }
       }
       self.popups = popups;
       unsafe { (self.api.flush)(self.display) };
-      let ready = !panels.is_empty()
-         && self.popups.len() == panels.len()
-         && self.popups.iter().zip(&panels).all(|(popup, panel)| {
-            let holes = glass_wayland::cutouts(&frame, *panel);
-            let region_hash = hash_geometry(*panel, &holes);
-            popup.configured
-               && !popup.done
-               && !popup.blur_object.is_null()
-               && popup.buffer.is_some()
-               && popup.region_hash == region_hash
-               && popup.material_hash == hash_material(*panel, &holes)
-         });
-      if !ready && !panels.is_empty() {
+
+      // Readiness is per panel. A newly opened profile or channel must not
+      // make already-configured glass surfaces turn opaque while it settles.
+      let mut ready_panels = Vec::with_capacity(panels.len());
+      for panel in panels.iter().copied() {
+         let Some(popup) = self.popups.iter().find(|popup| {
+            same_panel_identity(popup.requested, panel)
+               && popup.requested.order == panel.order
+         }) else {
+            continue;
+         };
+         let holes = glass_wayland::cutouts(&frame, panel);
+         let region_hash = hash_geometry(panel, &holes);
+         if popup.configured
+            && !popup.done
+            && !popup.blur_object.is_null()
+            && popup.buffer.is_some()
+            && popup.region_hash == region_hash
+            && popup.material_hash == hash_material(panel, &holes)
+         {
+            ready_panels.push(panel);
+         }
+      }
+
+      if ready_panels.len() != panels.len() && !panels.is_empty() {
          // The configure event and wl_buffer.release arrive on our private
          // queue. Chain a few compositor-paced frames to dispatch them even
          // when Discord is otherwise idle, but never run a permanent loop.
@@ -1368,8 +1425,69 @@ impl State {
             crate::os::Os::frame_again();
          }
       }
-      ready
+      ready_panels
    }
+
+   fn reconcile_popups(&mut self, panels: &[Panel], scale: f32) {
+      let mut old = std::mem::take(&mut self.popups);
+      let mut next = Vec::with_capacity(panels.len());
+
+      for panel in panels.iter().copied() {
+         if let Some(index) = matching_popup_index(&old, panel) {
+            let mut popup = old.remove(index);
+            let same_scale = (popup.scale - scale).abs() <= 0.01;
+            let same_rect = same_panel_rect(popup.requested, panel);
+            let reusable = !popup.done
+               && same_scale
+               && (same_rect || self.reposition_popup(&mut popup, panel, scale));
+            if reusable {
+               popup.requested = panel;
+               next.push(popup);
+            } else {
+               self.destroy_popup(popup);
+               if let Some(popup) = self.create_popup(panel, scale) {
+                  next.push(popup);
+               }
+            }
+         } else if let Some(popup) = self.create_popup(panel, scale) {
+            next.push(popup);
+         }
+      }
+
+      for popup in old.into_iter().rev() {
+         self.destroy_popup(popup);
+      }
+      self.popups = next;
+   }
+}
+
+fn same_panel_identity(a: Panel, b: Panel) -> bool {
+   a.window == b.window && a.identity == b.identity
+}
+
+fn same_panel_key(a: Panel, b: Panel) -> bool {
+   same_panel_identity(a, b) && a.order == b.order
+}
+
+fn matching_popup_index(popups: &[Box<Popup>], panel: Panel) -> Option<usize> {
+   popups
+      .iter()
+      .position(|popup| same_panel_identity(popup.requested, panel)
+         && same_panel_rect(popup.requested, panel))
+      .or_else(|| {
+         popups.iter().position(|popup| {
+            same_panel_identity(popup.requested, panel)
+               && popup.requested.order == panel.order
+         })
+      })
+      .or_else(|| {
+         let mut matches = popups
+            .iter()
+            .enumerate()
+            .filter(|(_, popup)| same_panel_identity(popup.requested, panel));
+         let index = matches.next()?.0;
+         matches.next().is_none().then_some(index)
+      })
 }
 
 fn same_panel_rect(a: Panel, b: Panel) -> bool {
@@ -1551,22 +1669,59 @@ fn inside_rounded_rect(x: f32, y: f32, width: f32, height: f32, r: [f32; 4]) -> 
    true
 }
 
-pub fn present(frame: Frame) -> bool {
+pub fn present(frame: Frame) -> Vec<Panel> {
    let parent = glass_wayland::parent_xdg_surface();
    if parent.is_null() {
-      return false;
+      return Vec::new();
    }
    STATE.with_borrow_mut(|state| {
       if state.is_none() {
          *state = State::new();
       }
-      state.as_mut().is_some_and(|state| state.present(frame))
+      state
+         .as_mut()
+         .map_or_else(Vec::new, |state| state.present(frame))
    })
 }
 
 #[cfg(test)]
 mod tests {
    use super::*;
+
+   #[test]
+   fn popup_matching_reuses_the_same_selector_when_geometry_moves() {
+      let original = Panel {
+         window:      7,
+         order:       3,
+         identity:    99,
+         bounds:      Rect {
+            x:      10.0,
+            y:      10.0,
+            width:  200.0,
+            height: 100.0,
+         },
+         radii:       [12.0; 4],
+         blur_radius: 18.0,
+         tint:        [0.67, 0.20, 0.15, 0.15],
+      };
+      let moved = Panel {
+         bounds: Rect {
+            x:      18.0,
+            y:      12.0,
+            width:  220.0,
+            height: 110.0,
+         },
+         ..original
+      };
+      let unrelated = Panel {
+         identity: 100,
+         ..original
+      };
+      let popups = vec![Box::new(Popup::new(original, 1.0))];
+
+      assert_eq!(matching_popup_index(&popups, moved), Some(0));
+      assert_eq!(matching_popup_index(&popups, unrelated), None);
+   }
 
    #[test]
    fn hsl_mocha_base_is_dark() {
@@ -1595,6 +1750,7 @@ mod tests {
       let panel = Panel {
          window:      1,
          order:       1,
+         identity:    1,
          bounds:      Rect {
             x:      0.0,
             y:      0.0,
