@@ -55,6 +55,7 @@ impl Rect {
 #[derive(Clone, Copy, Debug)]
 pub struct Panel {
    pub window: usize,
+   /// Paint order of the panel background; later child elements stay sharp.
    pub bounds: Rect,
    /// GPUI order: top-left, top-right, bottom-right, bottom-left.
    pub radii: [f32; 4],
@@ -67,8 +68,9 @@ pub struct Panel {
 #[derive(Default)]
 pub struct Frame {
    pub panels: Vec<Panel>,
-   /// Background quads, images, icons and glyph bounds painted within panels.
-   pub foreground: Vec<(usize, Rect)>,
+   /// (window, paint order, bounds) for foreground-capable primitives.
+   pub foreground: Vec<(usize, u64, Rect)>,
+   next_order: u64,
 }
 
 thread_local! {
@@ -150,7 +152,11 @@ pub fn capture_quad(window: usize, bounds: [f32; 4]) {
       height: bounds[3],
    };
    if rect.finite() {
-      FRAME.with_borrow_mut(|frame| frame.foreground.push((window, rect)));
+      FRAME.with_borrow_mut(|frame| {
+         let order = frame.next_order;
+         frame.next_order = frame.next_order.wrapping_add(1);
+         frame.foreground.push((window, order, rect));
+      });
    }
 }
 
@@ -174,7 +180,11 @@ pub fn capture_glyph(window: usize, x: f32, y: f32, size: f32) {
       width: size * 1.15,
       height: size * 1.25,
    };
-   FRAME.with_borrow_mut(|frame| frame.foreground.push((window, rect)));
+   FRAME.with_borrow_mut(|frame| {
+      let order = frame.next_order;
+      frame.next_order = frame.next_order.wrapping_add(1);
+      frame.foreground.push((window, order, rect));
+   });
 }
 
 /// Capture a Box whose rule contains backdrop-filter. The normal GPUI quad is
@@ -199,8 +209,11 @@ pub fn capture_panel(
       return;
    }
    FRAME.with_borrow_mut(|frame| {
+      let order = frame.next_order;
+      frame.next_order = frame.next_order.wrapping_add(1);
       frame.panels.push(Panel {
          window,
+         order,
          bounds: rect,
          radii,
          blur_radius: blur_radius.clamp(0.0, 64.0),
@@ -247,8 +260,9 @@ pub fn cutouts(frame: &Frame, panel: Panel) -> Vec<Rect> {
    let mut rects = frame
       .foreground
       .iter()
-      .filter_map(|(window, rect)| {
+      .filter_map(|(window, order, rect)| {
          (*window == panel.window
+            && *order > panel.order
             && panel.bounds.contains(*rect)
             && !same_rect(*rect, panel.bounds))
             .then_some(*rect)
@@ -303,11 +317,12 @@ mod tests {
       let frame = Frame {
          panels: vec![panel],
          foreground: vec![
-            (10, Rect { x: 20.0, y: 30.0, width: 8.0, height: 12.0 }),
-            (10, Rect { x: 29.0, y: 30.0, width: 8.0, height: 12.0 }),
-            (11, Rect { x: 40.0, y: 30.0, width: 8.0, height: 12.0 }),
-            (10, panel.bounds),
-            (10, Rect { x: 250.0, y: 30.0, width: 8.0, height: 12.0 }),
+            (10, 3, Rect { x: 20.0, y: 30.0, width: 8.0, height: 12.0 }),
+            (10, 4, Rect { x: 29.0, y: 30.0, width: 8.0, height: 12.0 }),
+            (11, 5, Rect { x: 40.0, y: 30.0, width: 8.0, height: 12.0 }),
+            (10, 6, panel.bounds),
+            (10, 1, Rect { x: 40.0, y: 30.0, width: 8.0, height: 12.0 }),
+            (10, 7, Rect { x: 250.0, y: 30.0, width: 8.0, height: 12.0 }),
          ],
       };
       let cutouts = cutouts(&frame, panel);
