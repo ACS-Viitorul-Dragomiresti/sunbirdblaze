@@ -72,6 +72,8 @@ pub static HOOKS: [Hook; 4] = [
 
 type Floats = [f32; 4];
 
+static WARNED_BACKDROP_BLUR: std::sync::Once = std::sync::Once::new();
+
 thread_local! {
    /// What a hooked call reads in place of Discord's own argument.
    static FLOATS: Cell<Floats> = const { Cell::new([0.0; 4]) };
@@ -456,6 +458,11 @@ fn restyle(quad: &mut Quad, host: &Quad, prop: &Prop) {
          put(quad, prop);
       },
       Prop::Edge(Edges::Radius, ..) => put(quad, prop),
+      Prop::BackdropBlur(_) => WARNED_BACKDROP_BLUR.call_once(|| {
+         log::warn!(
+            "element rules: backdrop-filter was parsed, but per-element GPU capture is not              available in this build yet; the glass surface remains unblurred"
+         );
+      }),
       _ => {},
    }
 }
