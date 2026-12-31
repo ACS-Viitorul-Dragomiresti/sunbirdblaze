@@ -639,6 +639,10 @@ impl State {
                      (&raw const EXT_MANAGER_LISTENER).cast(),
                      ptr::null_mut(),
                   );
+                  // KWin sends the initial capability event in response to
+                  // binding. Read it on our private queue before deciding
+                  // whether the overlay can be created.
+                  let _ = (self.api.roundtrip_queue)(self.display, self.queue);
                }
             }
          } else if kde != 0 {
