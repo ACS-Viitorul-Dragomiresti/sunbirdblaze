@@ -458,7 +458,7 @@ pub(crate) const fn accepts(target: Target, block: Block, prop: &Prop) -> bool {
    );
    let font = matches!(prop, FontFamily(_) | FontSize(_) | FontWeight(_) | LineHeight(_));
    match (target, block) {
-      (Target::Div, Block::Set) => !font && !matches!(prop, Content(_)),
+      (Target::Div, Block::Set) => (!font && !matches!(prop, Content(_))) || matches!(prop, BackdropBlur(_)),
       (Target::Div, Block::Hover) => !font && !matches!(prop, Content(_) | Prop::Region(_)),
       (Target::Svg, Block::Set) => {
          matches!(prop, TextColor(_) | Size(Sizes::Size, ..) | Prop::Opacity(_) | Hidden)
@@ -476,7 +476,7 @@ pub(crate) const fn accepts(target: Target, block: Block, prop: &Prop) -> bool {
       },
       (Target::Text | Target::Icon, Block::Set) => matches!(prop, TextColor(_)),
       (Target::Image, Block::Set) => matches!(prop, Edge(Edges::Radius, ..)),
-      (Target::Box, Block::Set) => rectangle || matches!(prop, BackgroundTint(_)),
+      (Target::Box, Block::Set) => rectangle || matches!(prop, BackgroundTint(_) | BackdropBlur(_)),
       (Target::Before | Target::After, Block::Set) => {
          rectangle
             || font
