@@ -35,11 +35,11 @@ impl Rect {
          && self.height > 0.0
    }
 
-   fn right(self) -> f32 {
+   pub(super) fn right(self) -> f32 {
       self.x + self.width
    }
 
-   fn bottom(self) -> f32 {
+   pub(super) fn bottom(self) -> f32 {
       self.y + self.height
    }
 
