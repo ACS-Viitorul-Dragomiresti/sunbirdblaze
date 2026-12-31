@@ -6,14 +6,15 @@ A standalone, dependency-free browser playground for tuning the visual material 
 
 Open `index.html` in Firefox, Waterfox, Chromium or another browser with CSS `backdrop-filter` support. No build step, server, account or external assets are required.
 
-The playground includes a mock Discord scene with high-contrast message text and artwork behind a floating glass panel. Adjust:
+The playground includes a mock Discord scene with high-contrast message text and artwork behind a floating glass panel. Its material controls include the Translucence-inspired directional light angle and reflection depth, alongside the Mocha fill and blur settings. Adjust:
 
 - Backdrop blur radius
 - Mocha tint opacity
 - Saturation and contrast
 - Corner radius
 - Meniscus / edge-light strength
-- Specular sheen and shadow depth
+- Specular sheen, reflection depth and directional light angle
+- Shadow depth
 
 Use **Copy CSS values** to copy the current blur, tint and radius declarations.
 
