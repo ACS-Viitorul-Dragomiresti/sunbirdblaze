@@ -615,7 +615,7 @@ mod tests {
          ('A', "app-region", "drag"),
       ];
       for (target, set, hover) in [
-         (Target::Div, "bTckwrpmigsnoaxvdGWRXA", "bTckwrpmigsnoaxvdGWRX"),
+         (Target::Div, "BbTckwrpmigsnoaxvdGWRXA", "bTckwrpmigsnoaxvdGWRX"),
          (Target::Svg, "csod", ""),
          (Target::Node, "pmigsnadR", ""),
          (Target::Text, "c", ""),
