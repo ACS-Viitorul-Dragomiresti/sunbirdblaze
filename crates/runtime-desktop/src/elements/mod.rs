@@ -94,7 +94,7 @@ pub mod lens;
 mod gray;
 mod paint;
 #[cfg(target_os = "linux")]
-mod glass_wayland;
+pub(crate) mod glass_wayland;
 mod path;
 mod region;
 #[cfg(all(windows, x86_desktop))]
