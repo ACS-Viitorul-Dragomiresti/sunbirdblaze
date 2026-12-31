@@ -109,7 +109,6 @@ const COMPOSITOR_CREATE_REGION: u32 = 1;
 const SURFACE_DESTROY: u32 = 0;
 const SURFACE_ATTACH: u32 = 1;
 const SURFACE_DAMAGE: u32 = 2;
-const SURFACE_SET_OPAQUE_REGION: u32 = 4;
 const SURFACE_SET_INPUT_REGION: u32 = 5;
 const SURFACE_COMMIT: u32 = 6;
 const SURFACE_SET_BUFFER_SCALE: u32 = 8;
@@ -884,14 +883,6 @@ impl State {
             ptr::null(),
             &mut scale_args,
          );
-         let mut opaque_args = [0_u64];
-         self.request(
-            popup.surface,
-            SURFACE_SET_OPAQUE_REGION,
-            ptr::null(),
-            &mut opaque_args,
-         );
-
          let mut input_region_args = [0_u64];
          let input_region = self.request(
             self.compositor,
