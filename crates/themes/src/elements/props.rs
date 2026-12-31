@@ -17,8 +17,9 @@ use crate::{
 #[derive(Clone, Debug, PartialEq)]
 pub enum Prop {
    Background(Color),
-   /// Requests a per-element backdrop sample blurred by this many screen pixels.
-   /// Parsed as a positive finite length; the desktop renderer owns execution.
+   /// Requests a per-element backdrop sample blurred by this many screen
+   /// pixels. Parsed as a positive finite length; the desktop renderer owns
+   /// execution.
    BackdropBlur(f32),
    /// The color of a solid background Discord set itself, its alpha times
    /// the tint's.
@@ -99,12 +100,27 @@ pub enum Flex {
 }
 
 impl Flex {
-   const ALIGN: &[&str] = &["start", "end", "flex-start", "flex-end", "center", "baseline", "stretch"];
+   const ALIGN: &[&str] = &[
+      "start",
+      "end",
+      "flex-start",
+      "flex-end",
+      "center",
+      "baseline",
+      "stretch",
+   ];
 
    /// `name` with the one keyword of `parts`, if it is a flexbox property.
    fn read(name: &str, parts: &[&str]) -> Option<Result<Prop, String>> {
       let (flex, keywords): (_, &[&str]) = match name {
-         "flex-direction" => (Self::Direction, &["row", "column", "row-reverse", "column-reverse"]),
+         "flex-direction" => {
+            (Self::Direction, &[
+               "row",
+               "column",
+               "row-reverse",
+               "column-reverse",
+            ])
+         },
          "align-items" => (Self::AlignItems, Self::ALIGN),
          "align-self" => (Self::AlignSelf, Self::ALIGN),
          "justify-content" => {
@@ -127,7 +143,9 @@ impl Flex {
          [word] => keywords.iter().position(|keyword| keyword == word),
          _ => None,
       };
-      let prop = at.and_then(|at| u8::try_from(at).ok()).map(|at| Prop::Flex(flex, at));
+      let prop = at
+         .and_then(|at| u8::try_from(at).ok())
+         .map(|at| Prop::Flex(flex, at));
       Some(prop.ok_or_else(|| format!("{name} is one of {}", keywords.join(", "))))
    }
 }
@@ -201,9 +219,11 @@ pub(crate) fn declaration(name: &str, text: &str) -> Result<Vec<Prop>, String> {
       return Err("there is no !important: a later rule wins".to_owned());
    }
    let parts = words(text);
-   let one = || match parts[..] {
-      [one] => Ok(one),
-      _ => Err(format!("{name} takes one value")),
+   let one = || {
+      match parts[..] {
+         [one] => Ok(one),
+         _ => Err(format!("{name} takes one value")),
+      }
    };
    let color = |text: &str| {
       parse_css_color(text).ok_or_else(|| format!("{text:?} is not a color {name} reads"))
@@ -242,7 +262,10 @@ pub(crate) fn declaration(name: &str, text: &str) -> Result<Vec<Prop>, String> {
       "color" => Prop::TextColor(color(one()?)?),
       "border-color" => Prop::BorderColor(color(one()?)?),
       "border" => {
-         let said = parts.iter().filter(|&&part| part != "solid").collect::<Vec<_>>();
+         let said = parts
+            .iter()
+            .filter(|&&part| part != "solid")
+            .collect::<Vec<_>>();
          let [width, color_text] = said[..] else {
             return Err("border is `<width> solid <color>`".to_owned());
          };
@@ -272,7 +295,9 @@ pub(crate) fn declaration(name: &str, text: &str) -> Result<Vec<Prop>, String> {
          }
       },
       "display" if one()? == "none" => Prop::Hidden,
-      "display" => return Err("display is none: an element is flex or block as Discord made it".into()),
+      "display" => {
+         return Err("display is none: an element is flex or block as Discord made it".into());
+      },
       "overflow" => Prop::Overflow(Overflow::read(one()?)?),
       "font-size" => Prop::FontSize(Len::Px(number("px", 1.0, 1000.0)?)),
       "line-height" => Prop::LineHeight(Len::Px(number("px", 1.0, 1000.0)?)),
@@ -308,16 +333,23 @@ pub(crate) fn declaration(name: &str, text: &str) -> Result<Vec<Prop>, String> {
 /// `gap` and `overflow` given an axis each, and their one-axis forms: `gap`'s
 /// rows then columns, `overflow`'s x then y.
 fn axes(name: &str, parts: &[&str]) -> Option<Result<Vec<Prop>, String>> {
-   let gap = |axis, text: &str| match Len::parse(text)? {
-      Len::Auto => Err(format!("{name} cannot be auto")),
-      len => Ok(Prop::AxisGap(axis, len)),
+   let gap = |axis, text: &str| {
+      match Len::parse(text)? {
+         Len::Auto => Err(format!("{name} cannot be auto")),
+         len => Ok(Prop::AxisGap(axis, len)),
+      }
    };
-   let overflow = |axis, text: &str| Overflow::read(text).map(|value| Prop::AxisOverflow(axis, value));
+   let overflow =
+      |axis, text: &str| Overflow::read(text).map(|value| Prop::AxisOverflow(axis, value));
    let read = |one: &dyn Fn(Axis, &str) -> Result<Prop, String>, axes: &[Axis]| {
       if parts.len() != axes.len() {
          return Err(format!("{name} takes one value"));
       }
-      axes.iter().zip(parts).map(|(&axis, text)| one(axis, text)).collect()
+      axes
+         .iter()
+         .zip(parts)
+         .map(|(&axis, text)| one(axis, text))
+         .collect()
    };
    Some(match name {
       "gap" if parts.len() == 2 => read(&gap, &[Axis::Height, Axis::Width]),
@@ -334,7 +366,10 @@ fn axes(name: &str, parts: &[&str]) -> Option<Result<Vec<Prop>, String>> {
 pub(crate) fn quoted(text: &str) -> Option<&str> {
    let text = text.trim();
    ['"', '\''].into_iter().find_map(|quote| {
-      text.strip_prefix(quote)?.strip_suffix(quote).filter(|inside| !inside.contains(quote))
+      text
+         .strip_prefix(quote)?
+         .strip_suffix(quote)
+         .filter(|inside| !inside.contains(quote))
    })
 }
 
@@ -358,18 +393,34 @@ fn edge(name: &str) -> Option<(Edges, &'static [u8])> {
       match word {
          "inline" => Some(&[3, 1]),
          "block" => Some(&[0, 2]),
-         _ => one(["block-start", "inline-end", "block-end", "inline-start"], word),
+         _ => {
+            one(
+               ["block-start", "inline-end", "block-end", "inline-start"],
+               word,
+            )
+         },
       }
    };
    let side = |word: &str| two(word).or_else(|| one(["top", "right", "bottom", "left"], word));
-   let corner = |word: &str| one(["top-left", "top-right", "bottom-right", "bottom-left"], word);
+   let corner = |word: &str| {
+      one(
+         ["top-left", "top-right", "bottom-right", "bottom-left"],
+         word,
+      )
+   };
    if let Some(sides) = one(["top", "right", "bottom", "left"], name) {
       return Some((Edges::Inset, sides));
    }
-   for (prefix, edges) in [("padding", Edges::Padding), ("margin", Edges::Margin), ("inset", Edges::Inset)] {
+   for (prefix, edges) in [
+      ("padding", Edges::Padding),
+      ("margin", Edges::Margin),
+      ("inset", Edges::Inset),
+   ] {
       match name.strip_prefix(prefix) {
          Some("") => return Some((edges, ALL)),
-         Some(rest) if edges == Edges::Inset => return Some((edges, two(rest.strip_prefix('-')?)?)),
+         Some(rest) if edges == Edges::Inset => {
+            return Some((edges, two(rest.strip_prefix('-')?)?));
+         },
          Some(rest) => return Some((edges, side(rest.strip_prefix('-')?)?)),
          None => {},
       }
@@ -379,7 +430,10 @@ fn edge(name: &str) -> Option<(Edges, &'static [u8])> {
       "-radius" => Some((Edges::Radius, ALL)),
       rest => {
          let rest = rest.strip_prefix('-')?;
-         let width = rest.strip_suffix("-width").and_then(side).map(|set| (Edges::BorderWidth, set));
+         let width = rest
+            .strip_suffix("-width")
+            .and_then(side)
+            .map(|set| (Edges::BorderWidth, set));
          width.or_else(|| Some((Edges::Radius, corner(rest.strip_suffix("-radius")?)?)))
       },
    }
@@ -401,7 +455,11 @@ fn sides(
       (4, 2) => &[0, 1, 0, 1],
       (4, 3) => &[0, 1, 2, 1],
       (4, 4) => &[0, 1, 2, 3],
-      _ => return Err("one to four lengths for four sides, one or two for two, one for one".to_owned()),
+      _ => {
+         return Err(
+            "one to four lengths for four sides, one or two for two, one for one".to_owned(),
+         );
+      },
    };
    set.iter()
       .zip(picks)
@@ -437,8 +495,8 @@ impl Edges {
 pub(crate) const fn accepts(target: Target, block: Block, prop: &Prop) -> bool {
    use Prop::{
       AxisGap,
-      Background,
       BackdropBlur,
+      Background,
       BackgroundTint,
       BorderColor,
       Content,
@@ -457,12 +515,20 @@ pub(crate) const fn accepts(target: Target, block: Block, prop: &Prop) -> bool {
       prop,
       Background(_) | BorderColor(_) | Edge(Edges::BorderWidth | Edges::Radius, ..)
    );
-   let font = matches!(prop, FontFamily(_) | FontSize(_) | FontWeight(_) | LineHeight(_));
+   let font = matches!(
+      prop,
+      FontFamily(_) | FontSize(_) | FontWeight(_) | LineHeight(_)
+   );
    match (target, block) {
       (Target::Div, Block::Set) => !font && !matches!(prop, Content(_) | BackdropBlur(_)),
-      (Target::Div, Block::Hover) => !font && !matches!(prop, Content(_) | Prop::Region(_) | BackdropBlur(_)),
+      (Target::Div, Block::Hover) => {
+         !font && !matches!(prop, Content(_) | Prop::Region(_) | BackdropBlur(_))
+      },
       (Target::Svg, Block::Set) => {
-         matches!(prop, TextColor(_) | Size(Sizes::Size, ..) | Prop::Opacity(_) | Hidden)
+         matches!(
+            prop,
+            TextColor(_) | Size(Sizes::Size, ..) | Prop::Opacity(_) | Hidden
+         )
       },
       (Target::Node, Block::Set) => {
          matches!(
@@ -501,11 +567,21 @@ mod tests {
 
    #[test]
    fn backdrop_filter_reads_a_bounded_blur_radius() {
-      assert_eq!(declaration("backdrop-filter", "blur(18px)").expect("blur"), [
-         Prop::BackdropBlur(18.0)
-      ]);
-      for invalid in ["saturate(165%)", "blur(-1px)", "blur(65px)", "blur(2rem)", "blur(nanpx)"] {
-         assert!(declaration("backdrop-filter", invalid).is_err(), "{invalid}");
+      assert_eq!(
+         declaration("backdrop-filter", "blur(18px)").expect("blur"),
+         [Prop::BackdropBlur(18.0)]
+      );
+      for invalid in [
+         "saturate(165%)",
+         "blur(-1px)",
+         "blur(65px)",
+         "blur(2rem)",
+         "blur(nanpx)",
+      ] {
+         assert!(
+            declaration("backdrop-filter", invalid).is_err(),
+            "{invalid}"
+         );
       }
    }
 
@@ -524,23 +600,27 @@ mod tests {
          0,
          Len::Fraction(1.0)
       )]);
-      assert_eq!(declaration("border-top-left-radius", "15px").expect("corner"), vec![
-         Prop::Edge(Edges::Radius, 0, px(15.0))
+      assert_eq!(
+         declaration("border-top-left-radius", "15px").expect("corner"),
+         vec![Prop::Edge(Edges::Radius, 0, px(15.0))]
+      );
+      assert_eq!(declaration("border-left-width", "0").expect("side"), vec![
+         Prop::Edge(Edges::BorderWidth, 3, px(0.0))
       ]);
-      assert_eq!(declaration("border-left-width", "0").expect("side"), vec![Prop::Edge(
-         Edges::BorderWidth,
-         3,
-         px(0.0)
-      )]);
       let border = declaration("border", "2px solid rgb(111 111 111 / 20%)").expect("border");
       assert_eq!(border[3], Prop::Edge(Edges::BorderWidth, 3, px(2.0)));
       assert_eq!(border[4], Prop::BorderColor(Color::rgba(111, 111, 111, 51)));
       let sides = |name, text| {
          let props = declaration(name, text).expect(name);
-         props.iter().map(|prop| match prop {
-            Prop::Edge(_, side, Len::Px(value) | Len::Dpx(value)) => (*side, *value),
-            _ => unreachable!(),
-         }).collect::<Vec<_>>()
+         props
+            .iter()
+            .map(|prop| {
+               match prop {
+                  Prop::Edge(_, side, Len::Px(value) | Len::Dpx(value)) => (*side, *value),
+                  _ => unreachable!(),
+               }
+            })
+            .collect::<Vec<_>>()
       };
       assert_eq!(sides("padding-inline", "4px 8px"), [(3, 4.0), (1, 8.0)]);
       assert_eq!(sides("margin-block", "2px"), [(0, 2.0), (2, 2.0)]);
@@ -553,10 +633,13 @@ mod tests {
          Prop::AxisGap(Axis::Height, px(4.0)),
          Prop::AxisGap(Axis::Width, px(8.0)),
       ]);
-      assert_eq!(declaration("overflow", "hidden visible").expect("overflow"), vec![
-         Prop::AxisOverflow(Axis::Width, Overflow::Hidden),
-         Prop::AxisOverflow(Axis::Height, Overflow::Visible),
-      ]);
+      assert_eq!(
+         declaration("overflow", "hidden visible").expect("overflow"),
+         vec![
+            Prop::AxisOverflow(Axis::Width, Overflow::Hidden),
+            Prop::AxisOverflow(Axis::Height, Overflow::Visible),
+         ]
+      );
    }
 
    #[test]
@@ -615,7 +698,11 @@ mod tests {
          ('A', "app-region", "drag"),
       ];
       for (target, set, hover) in [
-         (Target::Div, "bTckwrpmigsnoaxvdGWRXA", "bTckwrpmigsnoaxvdGWRX"),
+         (
+            Target::Div,
+            "bTckwrpmigsnoaxvdGWRXA",
+            "bTckwrpmigsnoaxvdGWRX",
+         ),
          (Target::Svg, "csod", ""),
          (Target::Node, "pmigsnadR", ""),
          (Target::Text, "c", ""),

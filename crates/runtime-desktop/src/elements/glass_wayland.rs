@@ -8,21 +8,19 @@
 use std::{
    cell::RefCell,
    ffi::c_void,
-   sync::{
-      atomic::{
-         AtomicBool,
-         AtomicPtr,
-         Ordering,
-      },
+   sync::atomic::{
+      AtomicBool,
+      AtomicPtr,
+      Ordering,
    },
 };
 
 /// One rectangle in GPUI's scaled-pixel coordinate space.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
-   pub x: f32,
-   pub y: f32,
-   pub width: f32,
+   pub x:      f32,
+   pub y:      f32,
+   pub width:  f32,
    pub height: f32,
 }
 
@@ -54,24 +52,24 @@ impl Rect {
 /// A glass panel found in the current GPUI scene.
 #[derive(Clone, Copy, Debug)]
 pub struct Panel {
-   pub window: usize,
+   pub window:      usize,
    /// Paint order of the panel background; later child elements stay sharp.
-   pub order: u64,
-   pub bounds: Rect,
+   pub order:       u64,
+   pub bounds:      Rect,
    /// GPUI order: top-left, top-right, bottom-right, bottom-left.
-   pub radii: [f32; 4],
+   pub radii:       [f32; 4],
    pub blur_radius: f32,
    /// HSLA, premultiplied only when rasterized into the Wayland buffer.
-   pub tint: [f32; 4],
+   pub tint:        [f32; 4],
 }
 
 /// Geometry needed to present one frame of the glass overlay.
 #[derive(Default)]
 pub struct Frame {
-   pub panels: Vec<Panel>,
+   pub panels:     Vec<Panel>,
    /// (window, paint order, bounds) for foreground-capable primitives.
    pub foreground: Vec<(usize, u64, Rect)>,
-   next_order: u64,
+   next_order:     u64,
 }
 
 thread_local! {
@@ -97,13 +95,15 @@ pub fn overlay_ready_for(window: usize, bounds: [f32; 4]) -> bool {
    if !OVERLAY_READY.load(Ordering::Acquire) {
       return false;
    }
-   READY_PANELS.with_borrow(|panels| panels.iter().any(|panel| {
-      panel.window == window
-         && (panel.bounds.x - bounds[0]).abs() < 0.5
-         && (panel.bounds.y - bounds[1]).abs() < 0.5
-         && (panel.bounds.width - bounds[2]).abs() < 0.5
-         && (panel.bounds.height - bounds[3]).abs() < 0.5
-   }))
+   READY_PANELS.with_borrow(|panels| {
+      panels.iter().any(|panel| {
+         panel.window == window
+            && (panel.bounds.x - bounds[0]).abs() < 0.5
+            && (panel.bounds.y - bounds[1]).abs() < 0.5
+            && (panel.bounds.width - bounds[2]).abs() < 0.5
+            && (panel.bounds.height - bounds[3]).abs() < 0.5
+      })
+   })
 }
 
 /// Called by the theme flush when the current sheet changes.
@@ -159,9 +159,9 @@ pub fn capture_quad(window: usize, bounds: [f32; 4]) {
       return;
    }
    let rect = Rect {
-      x: bounds[0],
-      y: bounds[1],
-      width: bounds[2],
+      x:      bounds[0],
+      y:      bounds[1],
+      width:  bounds[2],
       height: bounds[3],
    };
    if rect.finite() {
@@ -188,9 +188,9 @@ pub fn capture_glyph(window: usize, x: f32, y: f32, size: f32) {
    // the glyph advance. A slightly generous cell protects descenders and
    // italic overhangs without cutting large gaps through the material.
    let rect = Rect {
-      x: x - size * 0.10,
-      y: y - size * 0.95,
-      width: size * 1.15,
+      x:      x - size * 0.10,
+      y:      y - size * 0.95,
+      width:  size * 1.15,
       height: size * 1.25,
    };
    FRAME.with_borrow_mut(|frame| {
@@ -213,9 +213,9 @@ pub fn capture_panel(
       return;
    }
    let rect = Rect {
-      x: bounds[0],
-      y: bounds[1],
-      width: bounds[2],
+      x:      bounds[0],
+      y:      bounds[1],
+      width:  bounds[2],
       height: bounds[3],
    };
    if !rect.finite() || !radii.into_iter().all(f32::is_finite) {
@@ -273,7 +273,9 @@ pub fn present_frame() {
    OVERLAY_READY.store(false, Ordering::Release);
    READY_PANELS.with_borrow_mut(Vec::clear);
    if !WARNED_NO_PARENT.swap(true, Ordering::Relaxed) {
-      log::warn!("liquid glass: no main Wayland xdg_surface was observed; per-element blur is unavailable");
+      log::warn!(
+         "liquid glass: no main Wayland xdg_surface was observed; per-element blur is unavailable"
+      );
    }
 }
 
@@ -293,7 +295,7 @@ pub fn cutouts(frame: &Frame, panel: Panel) -> Vec<Rect> {
             && *order > panel.order
             && panel.bounds.contains(*rect)
             && !same_rect(*rect, panel.bounds))
-            .then_some(*rect)
+         .then_some(*rect)
       })
       .collect::<Vec<_>>();
    rects.sort_by(|a, b| {
@@ -336,33 +338,84 @@ mod tests {
    #[test]
    fn cutouts_merge_text_cells_and_ignore_other_windows() {
       let panel = Panel {
-         window: 10,
-         order: 2,
-         bounds: Rect { x: 10.0, y: 10.0, width: 200.0, height: 100.0 },
-         radii: [18.0; 4],
+         window:      10,
+         order:       2,
+         bounds:      Rect {
+            x:      10.0,
+            y:      10.0,
+            width:  200.0,
+            height: 100.0,
+         },
+         radii:       [18.0; 4],
          blur_radius: 18.0,
-         tint: [0.67, 0.2, 0.15, 0.15],
+         tint:        [0.67, 0.2, 0.15, 0.15],
       };
       let frame = Frame {
          panels: vec![panel],
          foreground: vec![
-            (10, 3, Rect { x: 20.0, y: 30.0, width: 8.0, height: 12.0 }),
-            (10, 4, Rect { x: 29.0, y: 30.0, width: 8.0, height: 12.0 }),
-            (11, 5, Rect { x: 40.0, y: 30.0, width: 8.0, height: 12.0 }),
+            (10, 3, Rect {
+               x:      20.0,
+               y:      30.0,
+               width:  8.0,
+               height: 12.0,
+            }),
+            (10, 4, Rect {
+               x:      29.0,
+               y:      30.0,
+               width:  8.0,
+               height: 12.0,
+            }),
+            (11, 5, Rect {
+               x:      40.0,
+               y:      30.0,
+               width:  8.0,
+               height: 12.0,
+            }),
             (10, 6, panel.bounds),
-            (10, 1, Rect { x: 40.0, y: 30.0, width: 8.0, height: 12.0 }),
-            (10, 7, Rect { x: 250.0, y: 30.0, width: 8.0, height: 12.0 }),
+            (10, 1, Rect {
+               x:      40.0,
+               y:      30.0,
+               width:  8.0,
+               height: 12.0,
+            }),
+            (10, 7, Rect {
+               x:      250.0,
+               y:      30.0,
+               width:  8.0,
+               height: 12.0,
+            }),
          ],
          ..Frame::default()
       };
       let cutouts = cutouts(&frame, panel);
       assert_eq!(cutouts.len(), 1);
-      assert_eq!(cutouts[0], Rect { x: 20.0, y: 30.0, width: 17.0, height: 12.0 });
+      assert_eq!(cutouts[0], Rect {
+         x:      20.0,
+         y:      30.0,
+         width:  17.0,
+         height: 12.0,
+      });
    }
 
    #[test]
    fn rejects_non_finite_and_empty_geometry() {
-      assert!(!Rect { x: f32::NAN, y: 0.0, width: 1.0, height: 1.0 }.finite());
-      assert!(!Rect { x: 0.0, y: 0.0, width: 0.0, height: 1.0 }.finite());
+      assert!(
+         !Rect {
+            x:      f32::NAN,
+            y:      0.0,
+            width:  1.0,
+            height: 1.0,
+         }
+         .finite()
+      );
+      assert!(
+         !Rect {
+            x:      0.0,
+            y:      0.0,
+            width:  0.0,
+            height: 1.0,
+         }
+         .finite()
+      );
    }
 }

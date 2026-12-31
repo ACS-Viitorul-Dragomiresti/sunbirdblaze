@@ -142,7 +142,9 @@ unsafe fn paint_with<const KIND: usize>(
          // SAFETY: as above.
          unsafe { measure_quad(&call.x) };
       }
-      if KIND == GLYPH && let Some(found) = FOUND.get() {
+      if KIND == GLYPH
+         && let Some(found) = FOUND.get()
+      {
          let slot = found.paints.subject[GLYPH];
          if call.x[slot] != 0 && super::gradient::registered() {
             // SAFETY: paint_glyph reads a four-float HSLA from this argument.
@@ -165,10 +167,9 @@ unsafe fn paint_with<const KIND: usize>(
          {
             let subject = found.paints.subject[QUAD];
             if call.x[subject] != 0 {
-               // SAFETY: the live PaintQuad, whose layout was verified by the locator.
-               let quad = unsafe {
-                  Quad::read(call.x[subject] as *const u8, &found.paints.shape)
-               };
+               // SAFETY: the live PaintQuad, whose layout was verified by the
+               // locator.
+               let quad = unsafe { Quad::read(call.x[subject] as *const u8, &found.paints.shape) };
                super::glass_wayland::capture_quad(call.x[0], quad.get(quad.shape.bounds));
             }
          } else if KIND == GLYPH {
@@ -181,7 +182,8 @@ unsafe fn paint_with<const KIND: usize>(
          } else if KIND == IMAGE || KIND == SVG {
             let bounds = call.x[1] as *const Floats;
             if !bounds.is_null() {
-               // SAFETY: image and SVG painters take a pointer to four bounds floats.
+               // SAFETY: image and SVG painters take a pointer to four bounds
+               // floats.
                let bounds = unsafe { bounds.read_unaligned() };
                super::glass_wayland::capture_image(call.x[0], bounds);
             }
@@ -227,7 +229,11 @@ unsafe fn repaint(kind: usize, x: &mut [usize; INTS]) {
       let mut memo = memo.borrow_mut();
       let memo = &mut memo[kind];
       matched(memo, &sheet, sheet.generation, kind, stack);
-      let props = memo.rules.iter().flat_map(|&rule| sheet.rules[rule as usize].props.iter()).collect::<Vec<_>>();
+      let props = memo
+         .rules
+         .iter()
+         .flat_map(|&rule| sheet.rules[rule as usize].props.iter())
+         .collect::<Vec<_>>();
       if props.is_empty() || x[subject] == 0 {
          return;
       }
@@ -247,13 +253,16 @@ unsafe fn repaint(kind: usize, x: &mut [usize; INTS]) {
             }
          }) && quad.filled()
          {
-            let glass_tint = props.iter().find_map(|prop| {
-               if let Prop::Background(color) = prop {
-                  Some(color_to_hsla(*color, None))
-               } else {
-                  None
-               }
-            }).unwrap_or([0.67, 0.20, 0.15, 0.15]);
+            let glass_tint = props
+               .iter()
+               .find_map(|prop| {
+                  if let Prop::Background(color) = prop {
+                     Some(color_to_hsla(*color, None))
+                  } else {
+                     None
+                  }
+               })
+               .unwrap_or([0.67, 0.20, 0.15, 0.15]);
             super::glass_wayland::capture_panel(
                window,
                quad.get(quad.shape.bounds),
@@ -264,15 +273,13 @@ unsafe fn repaint(kind: usize, x: &mut [usize; INTS]) {
             // The compositor popup paints the material above the parent
             // surface; make the source fill transparent so foreground
             // children remain visible through the popup's cut-outs.
-#[cfg(target_os = "linux")]
-            if super::glass_wayland::overlay_ready_for(
-               window,
-               quad.get(quad.shape.bounds),
-            ) {
+            #[cfg(target_os = "linux")]
+            if super::glass_wayland::overlay_ready_for(window, quad.get(quad.shape.bounds)) {
                quad.set(quad.shape.solid(), [0.0; 4]);
             }
          }
-         x[subject] = QUAD_COPY.with(|cell| {            cell.set(quad.bytes);
+         x[subject] = QUAD_COPY.with(|cell| {
+            cell.set(quad.bytes);
             cell.as_ptr() as usize
          });
          return;
@@ -453,7 +460,9 @@ impl Quad {
 
    fn get(&self, at: usize) -> Floats {
       std::array::from_fn(|index| {
-         let word = self.bytes[at + index * 4..at + index * 4 + 4].try_into().unwrap_or_default();
+         let word = self.bytes[at + index * 4..at + index * 4 + 4]
+            .try_into()
+            .unwrap_or_default();
          f32::from_ne_bytes(word)
       })
    }
@@ -470,7 +479,10 @@ impl Quad {
    }
 
    fn bordered(&self) -> bool {
-      self.get(self.shape.border_widths).iter().any(|&width| width > 0.0)
+      self
+         .get(self.shape.border_widths)
+         .iter()
+         .any(|&width| width > 0.0)
    }
 }
 
@@ -539,7 +551,13 @@ mod tests {
       let mut memo = Memo::default();
       matched(&mut memo, &elements.dark, 1, QUAD, Stack::new(&named));
       assert_eq!(memo.rules.len(), 1);
-      matched(&mut memo, &elements.dark, 1, QUAD, Stack::new(&stack(&[Some("b")])));
+      matched(
+         &mut memo,
+         &elements.dark,
+         1,
+         QUAD,
+         Stack::new(&stack(&[Some("b")])),
+      );
       assert_eq!(memo.rules, Vec::<u32>::new());
    }
 
@@ -585,10 +603,22 @@ mod tests {
       let white = color_to_hsla(Color::rgb(255, 255, 255), None);
       assert_eq!(background.get(shape.solid()), white);
       let blue = color_to_hsla(blue, None);
-      assert_eq!(tinted_background.get(shape.solid()), [blue[0], blue[1], blue[2], 0.5 * blue[3]]);
-      assert_eq!(background.get(shape.border_color), [0.0; 4], "no border to color");
+      assert_eq!(tinted_background.get(shape.solid()), [
+         blue[0],
+         blue[1],
+         blue[2],
+         0.5 * blue[3]
+      ]);
+      assert_eq!(
+         background.get(shape.border_color),
+         [0.0; 4],
+         "no border to color"
+      );
       assert_eq!(border.get(shape.solid()), [0.0; 4], "no background to fill");
-      assert_eq!(border.get(shape.border_color), color_to_hsla(Color::rgb(255, 0, 0), None));
+      assert_eq!(
+         border.get(shape.border_color),
+         color_to_hsla(Color::rgb(255, 0, 0), None)
+      );
       assert_eq!(background.get(shape.corner_radii), [0.0; 4]);
       assert_eq!(border.get(shape.corner_radii), [0.0; 4]);
    }

@@ -31,13 +31,19 @@ pub fn record(then: impl FnOnce(&Shortcut) -> bool + Send + 'static) {
 
 /// Stops a [`record`] that has caught no key yet.
 pub fn stop_recording() {
-   RECORDING.lock().unwrap_or_else(PoisonError::into_inner).take();
+   RECORDING
+      .lock()
+      .unwrap_or_else(PoisonError::into_inner)
+      .take();
 }
 
 /// Holds `shortcut` for wasm shortcut `id`.
 pub fn hold_wasm(id: u64, shortcut: Shortcut) {
    hold(&shortcut);
-   WASM.lock().unwrap_or_else(PoisonError::into_inner).push((id, shortcut));
+   WASM
+      .lock()
+      .unwrap_or_else(PoisonError::into_inner)
+      .push((id, shortcut));
 }
 
 /// Lets wasm shortcut `id` go.
@@ -98,11 +104,15 @@ fn take_legacy(shortcut: phoenix_ui_desktop::Shortcut) -> bool {
    }
    let key = [shortcut.key.to_ascii_lowercase()];
    std::str::from_utf8(&key).is_ok_and(|key| {
-      take(key, Modifiers {
-         ctrl: shortcut.ctrl,
-         shift: shortcut.shift,
-         alt: shortcut.alt,
-      }, false)
+      take(
+         key,
+         Modifiers {
+            ctrl:  shortcut.ctrl,
+            shift: shortcut.shift,
+            alt:   shortcut.alt,
+         },
+         false,
+      )
    })
 }
 
@@ -118,7 +128,10 @@ pub fn take(key: &str, mods: Modifiers, held: bool) -> bool {
    // A modifier pressed alone comes as a key of its own name.
    const MODIFIERS: [&str; 7] = ["control", "shift", "alt", "platform", "cmd", "super", "fn"];
    if !held && !MODIFIERS.iter().any(|name| key.eq_ignore_ascii_case(name)) {
-      let recording = RECORDING.lock().unwrap_or_else(PoisonError::into_inner).take();
+      let recording = RECORDING
+         .lock()
+         .unwrap_or_else(PoisonError::into_inner)
+         .take();
       if let Some(then) = recording {
          let pressed = Shortcut {
             key:   key.to_ascii_lowercase().into(),
@@ -940,7 +953,7 @@ pub mod linux {
             x,
             y,
             primary_down: state.down,
-            press:        state.press,
+            press: state.press,
          })
       }
 
@@ -1126,7 +1139,8 @@ pub mod linux {
                };
                if ty <= MOTION {
                   // XI2 device events have a longer tail than crossing events.
-                  // XCB inserts full_sequence before it, shifting mods.effective to 76.
+                  // XCB inserts full_sequence before it, shifting
+                  // mods.effective to 76.
                   if read_u32(4) < u32::from(XI_DEVICE_WORDS) {
                      return;
                   }
@@ -1165,8 +1179,8 @@ pub mod linux {
             MOTION | ENTER => {
                state.over = Some(window);
                state.moved(window, at);
-               // A hidden window can miss the release. Keep the new position for
-               // hover, but never use it as the end of the previous drag.
+               // A hidden window can miss the release. Keep the new position
+               // for hover, but never use it as the end of the previous drag.
                if state.down && !held {
                   state.interrupt_drag();
                }
@@ -1233,7 +1247,8 @@ pub mod linux {
          event[36 + 4 * usize::from(words)] = u8::from(held) << LEFT_BUTTON;
          event[24..28].copy_from_slice(&7_u32.to_ne_bytes());
          event[44..48].copy_from_slice(&(i32::from(x) << 16).to_ne_bytes());
-         // SAFETY: the buffer holds the 36-byte XCB header and up to 13 more words.
+         // SAFETY: the buffer holds the 36-byte XCB header and up to 13 more
+         // words.
          unsafe { input::x11_event(event.as_ptr()) };
          input::pointer_now(None).map(|at| (at.x, at.primary_down))
       };
@@ -1311,7 +1326,8 @@ pub mod linux {
          event[4..8].copy_from_slice(&words.to_ne_bytes());
          event[8..10].copy_from_slice(&kind.to_ne_bytes());
          event[76..80].copy_from_slice(&mask.to_ne_bytes());
-         // SAFETY: the buffer holds the 36-byte XCB header and up to 12 more words.
+         // SAFETY: the buffer holds the 36-byte XCB header and up to 12 more
+         // words.
          unsafe { input::x11_event(event.as_ptr()) };
          let held = tap_modifiers();
          assert_eq!((held.ctrl, held.shift), expected);

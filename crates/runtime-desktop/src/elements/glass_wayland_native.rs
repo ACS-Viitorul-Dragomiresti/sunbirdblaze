@@ -8,31 +8,45 @@
 
 use std::{
    cell::RefCell,
-   ffi::{CStr, c_char, c_int, c_void},
+   ffi::{
+      CStr,
+      c_char,
+      c_int,
+      c_void,
+   },
    ptr,
    sync::{
       OnceLock,
-      atomic::{AtomicBool, AtomicU32, Ordering},
+      atomic::{
+         AtomicBool,
+         AtomicU32,
+         Ordering,
+      },
    },
 };
 
-use super::glass_wayland::{self, Frame, Panel, Rect};
+use super::glass_wayland::{
+   self,
+   Frame,
+   Panel,
+   Rect,
+};
 
 #[repr(C)]
 struct Message {
-   name: *const c_char,
+   name:      *const c_char,
    signature: *const c_char,
-   types: *const *const Interface,
+   types:     *const *const Interface,
 }
 
 #[repr(C)]
 struct Interface {
-   name: *const c_char,
-   version: c_int,
+   name:         *const c_char,
+   version:      c_int,
    method_count: c_int,
-   methods: *const Message,
-   event_count: c_int,
-   events: *const Message,
+   methods:      *const Message,
+   event_count:  c_int,
+   events:       *const Message,
 }
 
 type MarshalFn =
@@ -49,24 +63,24 @@ type RoundtripQueueFn = unsafe extern "C" fn(*mut c_void, *mut c_void) -> c_int;
 type GetDisplayFn = unsafe extern "C" fn(*mut c_void) -> *mut c_void;
 
 struct Api {
-   create_queue: CreateQueueFn,
-   create_wrapper: CreateWrapperFn,
-   destroy_wrapper: DestroyWrapperFn,
-   set_queue: SetQueueFn,
-   get_version: GetVersionFn,
-   add_listener: AddListenerFn,
+   create_queue:     CreateQueueFn,
+   create_wrapper:   CreateWrapperFn,
+   destroy_wrapper:  DestroyWrapperFn,
+   set_queue:        SetQueueFn,
+   get_version:      GetVersionFn,
+   add_listener:     AddListenerFn,
    dispatch_pending: DispatchPendingFn,
-   flush: FlushFn,
-   roundtrip_queue: RoundtripQueueFn,
-   get_display: GetDisplayFn,
-   marshal: MarshalFn,
-   registry: *const Interface,
-   compositor: *const Interface,
-   surface: *const Interface,
-   region: *const Interface,
-   shm: *const Interface,
-   shm_pool: *const Interface,
-   buffer: *const Interface,
+   flush:            FlushFn,
+   roundtrip_queue:  RoundtripQueueFn,
+   get_display:      GetDisplayFn,
+   marshal:          MarshalFn,
+   registry:         *const Interface,
+   compositor:       *const Interface,
+   surface:          *const Interface,
+   region:           *const Interface,
+   shm:              *const Interface,
+   shm_pool:         *const Interface,
+   buffer:           *const Interface,
 }
 
 unsafe impl Send for Api {}
@@ -74,14 +88,14 @@ unsafe impl Sync for Api {}
 
 #[derive(Clone, Copy)]
 struct Protocol {
-   xdg_wm_base: *const Interface,
+   xdg_wm_base:    *const Interface,
    xdg_positioner: *const Interface,
-   xdg_surface: *const Interface,
-   xdg_popup: *const Interface,
-   ext_manager: *const Interface,
-   ext_effect: *const Interface,
-   kde_manager: *const Interface,
-   kde_blur: *const Interface,
+   xdg_surface:    *const Interface,
+   xdg_popup:      *const Interface,
+   ext_manager:    *const Interface,
+   ext_effect:     *const Interface,
+   kde_manager:    *const Interface,
+   kde_blur:       *const Interface,
 }
 
 unsafe impl Send for Protocol {}
@@ -165,34 +179,41 @@ fn api() -> Option<&'static Api> {
          (!found.is_null()).then_some(found)
       };
       Some(Api {
-         create_queue: function::<CreateQueueFn>(symbol(c"wl_display_create_queue")?),
-         create_wrapper: function::<CreateWrapperFn>(symbol(c"wl_proxy_create_wrapper")?),
-         destroy_wrapper: function::<DestroyWrapperFn>(symbol(c"wl_proxy_wrapper_destroy")?),
-         set_queue: function::<SetQueueFn>(symbol(c"wl_proxy_set_queue")?),
-         get_version: function::<GetVersionFn>(symbol(c"wl_proxy_get_version")?),
-         add_listener: function::<AddListenerFn>(symbol(c"wl_proxy_add_listener")?),
-         dispatch_pending: function::<DispatchPendingFn>(symbol(c"wl_display_dispatch_queue_pending")?),
-         flush: function::<FlushFn>(symbol(c"wl_display_flush")?),
-         get_display: function::<GetDisplayFn>(symbol(c"wl_proxy_get_display")?),
-         roundtrip_queue: function::<RoundtripQueueFn>(symbol(c"wl_display_roundtrip_queue")?),
-         marshal: function::<MarshalFn>(symbol(c"wl_proxy_marshal_array_flags")?),
-         registry: symbol(c"wl_registry_interface")?.cast(),
-         compositor: symbol(c"wl_compositor_interface")?.cast(),
-         surface: symbol(c"wl_surface_interface")?.cast(),
-         region: symbol(c"wl_region_interface")?.cast(),
-         shm: symbol(c"wl_shm_interface")?.cast(),
-         shm_pool: symbol(c"wl_shm_pool_interface")?.cast(),
-         buffer: symbol(c"wl_buffer_interface")?.cast(),
+         create_queue:     function::<CreateQueueFn>(symbol(c"wl_display_create_queue")?),
+         create_wrapper:   function::<CreateWrapperFn>(symbol(c"wl_proxy_create_wrapper")?),
+         destroy_wrapper:  function::<DestroyWrapperFn>(symbol(c"wl_proxy_wrapper_destroy")?),
+         set_queue:        function::<SetQueueFn>(symbol(c"wl_proxy_set_queue")?),
+         get_version:      function::<GetVersionFn>(symbol(c"wl_proxy_get_version")?),
+         add_listener:     function::<AddListenerFn>(symbol(c"wl_proxy_add_listener")?),
+         dispatch_pending: function::<DispatchPendingFn>(symbol(
+            c"wl_display_dispatch_queue_pending",
+         )?),
+         flush:            function::<FlushFn>(symbol(c"wl_display_flush")?),
+         get_display:      function::<GetDisplayFn>(symbol(c"wl_proxy_get_display")?),
+         roundtrip_queue:  function::<RoundtripQueueFn>(symbol(c"wl_display_roundtrip_queue")?),
+         marshal:          function::<MarshalFn>(symbol(c"wl_proxy_marshal_array_flags")?),
+         registry:         symbol(c"wl_registry_interface")?.cast(),
+         compositor:       symbol(c"wl_compositor_interface")?.cast(),
+         surface:          symbol(c"wl_surface_interface")?.cast(),
+         region:           symbol(c"wl_region_interface")?.cast(),
+         shm:              symbol(c"wl_shm_interface")?.cast(),
+         shm_pool:         symbol(c"wl_shm_pool_interface")?.cast(),
+         buffer:           symbol(c"wl_buffer_interface")?.cast(),
       })
-   }).as_ref()
+   })
+   .as_ref()
 }
 
 fn msg(name: &'static CStr, signature: &'static CStr, types: Vec<*const Interface>) -> Message {
    let types: &'static mut [*const Interface] = types.leak();
    Message {
-      name: name.as_ptr(),
+      name:      name.as_ptr(),
       signature: signature.as_ptr(),
-      types: if types.is_empty() { ptr::null() } else { types.as_ptr() },
+      types:     if types.is_empty() {
+         ptr::null()
+      } else {
+         types.as_ptr()
+      },
    }
 }
 
@@ -210,72 +231,122 @@ fn iface(
       method_count: c_int::try_from(methods.len()).unwrap_or(0),
       methods: methods.as_ptr(),
       event_count: c_int::try_from(events.len()).unwrap_or(0),
-      events: if events.is_empty() { ptr::null() } else { events.as_ptr() },
+      events: if events.is_empty() {
+         ptr::null()
+      } else {
+         events.as_ptr()
+      },
    }))
 }
 
 fn protocol(api: &Api) -> &'static Protocol {
    static PROTOCOL: OnceLock<Protocol> = OnceLock::new();
    PROTOCOL.get_or_init(|| {
-      let xdg_positioner = iface(c"xdg_positioner", 6, vec![
-         msg(c"destroy", c"", vec![]),
-         msg(c"set_size", c"ii", vec![]),
-         msg(c"set_anchor_rect", c"iiii", vec![]),
-         msg(c"set_anchor", c"u", vec![]),
-         msg(c"set_gravity", c"u", vec![]),
-         msg(c"set_constraint_adjustment", c"u", vec![]),
-         msg(c"set_offset", c"ii", vec![]),
-         msg(c"set_reactive", c"", vec![]),
-         msg(c"set_parent_size", c"ii", vec![]),
-         msg(c"set_parent_configure", c"u", vec![]),
-      ], vec![]);
+      let xdg_positioner = iface(
+         c"xdg_positioner",
+         6,
+         vec![
+            msg(c"destroy", c"", vec![]),
+            msg(c"set_size", c"ii", vec![]),
+            msg(c"set_anchor_rect", c"iiii", vec![]),
+            msg(c"set_anchor", c"u", vec![]),
+            msg(c"set_gravity", c"u", vec![]),
+            msg(c"set_constraint_adjustment", c"u", vec![]),
+            msg(c"set_offset", c"ii", vec![]),
+            msg(c"set_reactive", c"", vec![]),
+            msg(c"set_parent_size", c"ii", vec![]),
+            msg(c"set_parent_configure", c"u", vec![]),
+         ],
+         vec![],
+      );
 
       // xdg_surface and xdg_popup refer to each other in their interface
       // metadata. Allocate the surface interface first, then fill it after
       // the popup interface exists.
       let xdg_surface = iface(c"xdg_surface", 6, vec![], vec![]);
-      let xdg_popup = iface(c"xdg_popup", 6, vec![
-         msg(c"destroy", c"", vec![]),
-         msg(c"grab", c"ou", vec![ptr::null()]),
-         msg(c"reposition", c"ou", vec![xdg_positioner]),
-      ], vec![
-         msg(c"configure", c"iiii", vec![]),
-         msg(c"popup_done", c"", vec![]),
-         msg(c"repositioned", c"u", vec![]),
-      ]);
-      unsafe {
-         set_iface(xdg_surface, vec![
+      let xdg_popup = iface(
+         c"xdg_popup",
+         6,
+         vec![
             msg(c"destroy", c"", vec![]),
-            msg(c"get_toplevel", c"n", vec![ptr::null()]),
-            msg(c"get_popup", c"n?oo", vec![xdg_popup, xdg_surface, xdg_positioner]),
-            msg(c"set_window_geometry", c"iiii", vec![]),
-            msg(c"ack_configure", c"u", vec![]),
-         ], vec![msg(c"configure", c"u", vec![])]);
+            msg(c"grab", c"ou", vec![ptr::null()]),
+            msg(c"reposition", c"ou", vec![xdg_positioner]),
+         ],
+         vec![
+            msg(c"configure", c"iiii", vec![]),
+            msg(c"popup_done", c"", vec![]),
+            msg(c"repositioned", c"u", vec![]),
+         ],
+      );
+      unsafe {
+         set_iface(
+            xdg_surface,
+            vec![
+               msg(c"destroy", c"", vec![]),
+               msg(c"get_toplevel", c"n", vec![ptr::null()]),
+               msg(c"get_popup", c"n?oo", vec![
+                  xdg_popup,
+                  xdg_surface,
+                  xdg_positioner,
+               ]),
+               msg(c"set_window_geometry", c"iiii", vec![]),
+               msg(c"ack_configure", c"u", vec![]),
+            ],
+            vec![msg(c"configure", c"u", vec![])],
+         );
       }
 
-      let xdg_wm_base = iface(c"xdg_wm_base", 6, vec![
-         msg(c"destroy", c"", vec![]),
-         msg(c"create_positioner", c"n", vec![xdg_positioner]),
-         msg(c"get_xdg_surface", c"no", vec![xdg_surface, api.surface]),
-         msg(c"pong", c"u", vec![]),
-      ], vec![msg(c"ping", c"u", vec![])]);
-      let ext_effect = iface(c"ext_background_effect_surface_v1", 1, vec![
-         msg(c"destroy", c"", vec![]),
-         msg(c"set_blur_region", c"?o", vec![api.region]),
-      ], vec![]);
-      let ext_manager = iface(EXT_MANAGER_NAME, 1, vec![
-         msg(c"destroy", c"", vec![]),
-         msg(c"get_background_effect", c"no", vec![ext_effect, api.surface]),
-      ], vec![msg(c"capabilities", c"u", vec![])]);
-      let kde_blur = iface(c"org_kde_kwin_blur", 1, vec![
-         msg(c"commit", c"", vec![]),
-         msg(c"set_region", c"?o", vec![api.region]),
-         msg(c"release", c"", vec![]),
-      ], vec![]);
-      let kde_manager = iface(KDE_MANAGER_NAME, 1, vec![
-         msg(c"create", c"no", vec![kde_blur, api.surface]),
-         msg(c"unset", c"o", vec![api.surface]),
-      ], vec![]);
+      let xdg_wm_base = iface(
+         c"xdg_wm_base",
+         6,
+         vec![
+            msg(c"destroy", c"", vec![]),
+            msg(c"create_positioner", c"n", vec![xdg_positioner]),
+            msg(c"get_xdg_surface", c"no", vec![xdg_surface, api.surface]),
+            msg(c"pong", c"u", vec![]),
+         ],
+         vec![msg(c"ping", c"u", vec![])],
+      );
+      let ext_effect = iface(
+         c"ext_background_effect_surface_v1",
+         1,
+         vec![
+            msg(c"destroy", c"", vec![]),
+            msg(c"set_blur_region", c"?o", vec![api.region]),
+         ],
+         vec![],
+      );
+      let ext_manager = iface(
+         EXT_MANAGER_NAME,
+         1,
+         vec![
+            msg(c"destroy", c"", vec![]),
+            msg(c"get_background_effect", c"no", vec![
+               ext_effect,
+               api.surface,
+            ]),
+         ],
+         vec![msg(c"capabilities", c"u", vec![])],
+      );
+      let kde_blur = iface(
+         c"org_kde_kwin_blur",
+         1,
+         vec![
+            msg(c"commit", c"", vec![]),
+            msg(c"set_region", c"?o", vec![api.region]),
+            msg(c"release", c"", vec![]),
+         ],
+         vec![],
+      );
+      let kde_manager = iface(
+         KDE_MANAGER_NAME,
+         1,
+         vec![
+            msg(c"create", c"no", vec![kde_blur, api.surface]),
+            msg(c"unset", c"o", vec![api.surface]),
+         ],
+         vec![],
+      );
       Protocol {
          xdg_wm_base,
          xdg_positioner,
@@ -289,11 +360,7 @@ fn protocol(api: &Api) -> &'static Protocol {
    })
 }
 
-unsafe fn set_iface(
-   interface: *const Interface,
-   methods: Vec<Message>,
-   events: Vec<Message>,
-) {
+unsafe fn set_iface(interface: *const Interface, methods: Vec<Message>, events: Vec<Message>) {
    let methods: &'static mut [Message] = methods.leak();
    let events: &'static mut [Message] = events.leak();
    // SAFETY: this placeholder is leaked during OnceLock initialization and
@@ -302,7 +369,11 @@ unsafe fn set_iface(
    interface.method_count = c_int::try_from(methods.len()).unwrap_or(0);
    interface.methods = methods.as_ptr();
    interface.event_count = c_int::try_from(events.len()).unwrap_or(0);
-   interface.events = if events.is_empty() { ptr::null() } else { events.as_ptr() };
+   interface.events = if events.is_empty() {
+      ptr::null()
+   } else {
+      events.as_ptr()
+   };
 }
 unsafe fn marshal(
    api: &Api,
@@ -326,41 +397,55 @@ unsafe fn bind(
    version: u32,
 ) -> *mut c_void {
    let interface_name = unsafe { (*interface).name };
-   let mut args = [u64::from(name), interface_name as u64, u64::from(version), 0];
-   unsafe { (api.marshal)(registry, REGISTRY_BIND, interface, version, 0, args.as_mut_ptr()) }
+   let mut args = [
+      u64::from(name),
+      interface_name as u64,
+      u64::from(version),
+      0,
+   ];
+   unsafe {
+      (api.marshal)(
+         registry,
+         REGISTRY_BIND,
+         interface,
+         version,
+         0,
+         args.as_mut_ptr(),
+      )
+   }
 }
 
 struct Buffer {
-   proxy: *mut c_void,
-   data: *mut u8,
-   len: usize,
-   width: u32,
-   height: u32,
+   proxy:    *mut c_void,
+   data:     *mut u8,
+   len:      usize,
+   width:    u32,
+   height:   u32,
    released: bool,
 }
 
 struct Popup {
-   surface: *mut c_void,
-   xdg_surface: *mut c_void,
-   popup: *mut c_void,
-   positioner: *mut c_void,
-   blur_object: *mut c_void,
-   blur_is_kde: bool,
-   requested: Panel,
+   surface:          *mut c_void,
+   xdg_surface:      *mut c_void,
+   popup:            *mut c_void,
+   positioner:       *mut c_void,
+   blur_object:      *mut c_void,
+   blur_is_kde:      bool,
+   requested:        Panel,
    /// Parent scene pixels per Wayland logical pixel.
-   scale: f32,
+   scale:            f32,
    /// Integer buffer scale used by wl_surface.set_buffer_scale.
-   buffer_scale: f32,
-   actual_x: i32,
-   actual_y: i32,
-   actual_width: i32,
-   actual_height: i32,
+   buffer_scale:     f32,
+   actual_x:         i32,
+   actual_y:         i32,
+   actual_width:     i32,
+   actual_height:    i32,
    configure_serial: Option<u32>,
-   configured: bool,
-   done: bool,
-   buffer: Option<Box<Buffer>>,
-   material_hash: u64,
-   region_hash: u64,
+   configured:       bool,
+   done:             bool,
+   buffer:           Option<Box<Buffer>>,
+   material_hash:    u64,
+   region_hash:      u64,
 }
 
 impl Popup {
@@ -390,17 +475,17 @@ impl Popup {
 }
 
 struct State {
-   api: &'static Api,
-   protocol: &'static Protocol,
-   display: *mut c_void,
-   queue: *mut c_void,
-   registry: *mut c_void,
-   compositor: *mut c_void,
-   shm: *mut c_void,
-   wm_base: *mut c_void,
-   blur_manager: *mut c_void,
-   blur_is_kde: bool,
-   popups: Vec<Box<Popup>>,
+   api:             &'static Api,
+   protocol:        &'static Protocol,
+   display:         *mut c_void,
+   queue:           *mut c_void,
+   registry:        *mut c_void,
+   compositor:      *mut c_void,
+   shm:             *mut c_void,
+   wm_base:         *mut c_void,
+   blur_manager:    *mut c_void,
+   blur_is_kde:     bool,
+   popups:          Vec<Box<Popup>>,
    retired_buffers: Vec<Box<Buffer>>,
 }
 
@@ -409,7 +494,7 @@ thread_local! {
 }
 
 struct RegistryListener {
-   global: unsafe extern "C" fn(*mut c_void, *mut c_void, u32, *const c_char, u32),
+   global:        unsafe extern "C" fn(*mut c_void, *mut c_void, u32, *const c_char, u32),
    global_remove: unsafe extern "C" fn(*mut c_void, *mut c_void, u32),
 }
 
@@ -418,8 +503,8 @@ struct XdgSurfaceListener {
 }
 
 struct XdgPopupListener {
-   configure: unsafe extern "C" fn(*mut c_void, *mut c_void, i32, i32, i32, i32),
-   popup_done: unsafe extern "C" fn(*mut c_void, *mut c_void),
+   configure:    unsafe extern "C" fn(*mut c_void, *mut c_void, i32, i32, i32, i32),
+   popup_done:   unsafe extern "C" fn(*mut c_void, *mut c_void),
    repositioned: unsafe extern "C" fn(*mut c_void, *mut c_void, u32),
 }
 
@@ -431,11 +516,7 @@ struct ExtManagerListener {
    capabilities: unsafe extern "C" fn(*mut c_void, *mut c_void, u32),
 }
 
-unsafe extern "C" fn ext_capabilities(
-   _data: *mut c_void,
-   _manager: *mut c_void,
-   flags: u32,
-) {
+unsafe extern "C" fn ext_capabilities(_data: *mut c_void, _manager: *mut c_void, flags: u32) {
    EXT_CAN_BLUR_NOW.store(flags & 1 != 0, Ordering::Release);
 }
 
@@ -450,7 +531,9 @@ unsafe extern "C" fn registry_global(
    interface: *const c_char,
    version: u32,
 ) {
-   if interface.is_null() { return; }
+   if interface.is_null() {
+      return;
+   }
    let interface = unsafe { CStr::from_ptr(interface) };
    let slot = if interface == COMPOSITOR_NAME {
       GLOBAL_COMPOSITOR_VERSION.store(version, Ordering::Release);
@@ -473,10 +556,11 @@ unsafe extern "C" fn registry_global_remove(
    _data: *mut c_void,
    _registry: *mut c_void,
    _name: u32,
-) {}
+) {
+}
 
 static REGISTRY_LISTENER: RegistryListener = RegistryListener {
-   global: registry_global,
+   global:        registry_global,
    global_remove: registry_global_remove,
 };
 
@@ -522,11 +606,7 @@ unsafe extern "C" fn popup_done(data: *mut c_void, _proxy: *mut c_void) {
    }
 }
 
-unsafe extern "C" fn popup_repositioned(
-   _data: *mut c_void,
-   _proxy: *mut c_void,
-   _token: u32,
-) {}
+unsafe extern "C" fn popup_repositioned(_data: *mut c_void, _proxy: *mut c_void, _token: u32) {}
 
 static XDG_SURFACE_LISTENER: XdgSurfaceListener = XdgSurfaceListener {
    configure: popup_surface_configure,
@@ -542,26 +622,45 @@ unsafe extern "C" fn buffer_release(data: *mut c_void, _proxy: *mut c_void) {
       buffer.released = true;
    }
 }
-static BUFFER_LISTENER: BufferListener = BufferListener { release: buffer_release };
+static BUFFER_LISTENER: BufferListener = BufferListener {
+   release: buffer_release,
+};
 
 impl State {
    fn new() -> Option<Self> {
       let api = api()?;
       let parent = glass_wayland::parent_xdg_surface();
-      if parent.is_null() { return None; }
+      if parent.is_null() {
+         return None;
+      }
       let display = unsafe { (api.get_display)(parent) };
-      if display.is_null() { return None; }
+      if display.is_null() {
+         return None;
+      }
       let queue = unsafe { (api.create_queue)(display) };
-      if queue.is_null() { return None; }
+      if queue.is_null() {
+         return None;
+      }
       let wrapper = unsafe { (api.create_wrapper)(display) };
-      if wrapper.is_null() { return None; }
+      if wrapper.is_null() {
+         return None;
+      }
       unsafe { (api.set_queue)(wrapper, queue) };
       let mut args = [0_u64];
       let registry = unsafe {
-         (api.marshal)(wrapper, DISPLAY_GET_REGISTRY, api.registry, 1, 0, args.as_mut_ptr())
+         (api.marshal)(
+            wrapper,
+            DISPLAY_GET_REGISTRY,
+            api.registry,
+            1,
+            0,
+            args.as_mut_ptr(),
+         )
       };
       unsafe { (api.destroy_wrapper)(wrapper) };
-      if registry.is_null() { return None; }
+      if registry.is_null() {
+         return None;
+      }
       unsafe {
          (api.add_listener)(
             registry,
@@ -597,7 +696,8 @@ impl State {
          if name != 0 {
             let version = GLOBAL_COMPOSITOR_VERSION.load(Ordering::Acquire).min(4);
             if version >= 3 {
-               self.compositor = unsafe { bind(self.api, self.registry, name, self.api.compositor, version) };
+               self.compositor =
+                  unsafe { bind(self.api, self.registry, name, self.api.compositor, version) };
             } else if !REPORTED_NO_BLUR.swap(true, Ordering::Relaxed) {
                log::warn!("liquid glass: Wayland compositor is too old for buffer scaling");
             }
@@ -612,7 +712,8 @@ impl State {
       if self.wm_base.is_null() {
          let name = GLOBAL_XDG_WM_BASE.load(Ordering::Acquire);
          if name != 0 {
-            self.wm_base = unsafe { bind(self.api, self.registry, name, self.protocol.xdg_wm_base, 1) };
+            self.wm_base =
+               unsafe { bind(self.api, self.registry, name, self.protocol.xdg_wm_base, 1) };
             if !self.wm_base.is_null() {
                unsafe {
                   (self.api.add_listener)(
@@ -628,9 +729,8 @@ impl State {
          let ext = GLOBAL_EXT_MANAGER.load(Ordering::Acquire);
          let kde = GLOBAL_KDE_MANAGER.load(Ordering::Acquire);
          if ext != 0 {
-            self.blur_manager = unsafe {
-               bind(self.api, self.registry, ext, self.protocol.ext_manager, 1)
-            };
+            self.blur_manager =
+               unsafe { bind(self.api, self.registry, ext, self.protocol.ext_manager, 1) };
             self.blur_is_kde = false;
             if !self.blur_manager.is_null() {
                unsafe {
@@ -646,15 +746,17 @@ impl State {
                }
             }
          } else if kde != 0 {
-            self.blur_manager = unsafe {
-               bind(self.api, self.registry, kde, self.protocol.kde_manager, 1)
-            };
+            self.blur_manager =
+               unsafe { bind(self.api, self.registry, kde, self.protocol.kde_manager, 1) };
             self.blur_is_kde = true;
             EXT_CAN_BLUR_NOW.store(true, Ordering::Release);
          }
       }
       if self.blur_manager.is_null() && !REPORTED_NO_BLUR.swap(true, Ordering::Relaxed) {
-         log::warn!("liquid glass: no KWin background-blur protocol is available; keeping the native panel fill visible");
+         log::warn!(
+            "liquid glass: no KWin background-blur protocol is available; keeping the native \
+             panel fill visible"
+         );
       }
    }
 
@@ -680,16 +782,23 @@ impl State {
       if !proxy.is_null() {
          let mut args = [0_u64];
          unsafe {
-            marshal(self.api, proxy, opcode, ptr::null(), MARSHAL_DESTROY, &mut args);
+            marshal(
+               self.api,
+               proxy,
+               opcode,
+               ptr::null(),
+               MARSHAL_DESTROY,
+               &mut args,
+            );
          }
       }
    }
 
    fn create_popup(&mut self, panel: Panel, scale: f32) -> Option<Box<Popup>> {
       let panel_rect = Rect {
-         x: panel.bounds.x / scale,
-         y: panel.bounds.y / scale,
-         width: panel.bounds.width / scale,
+         x:      panel.bounds.x / scale,
+         y:      panel.bounds.y / scale,
+         width:  panel.bounds.width / scale,
          height: panel.bounds.height / scale,
       };
       let x = panel_rect.x.round() as i32;
@@ -711,18 +820,45 @@ impl State {
             self.protocol.xdg_positioner,
             &mut positioner_args,
          );
-         if popup.positioner.is_null() { return None; }
+         if popup.positioner.is_null() {
+            return None;
+         }
 
          let mut size_args = [width as u64, height as u64];
-         self.request(popup.positioner, XDG_POSITIONER_SET_SIZE, ptr::null(), &mut size_args);
+         self.request(
+            popup.positioner,
+            XDG_POSITIONER_SET_SIZE,
+            ptr::null(),
+            &mut size_args,
+         );
          let mut anchor_args = [x as u64, y as u64, 1, 1];
-         self.request(popup.positioner, XDG_POSITIONER_SET_ANCHOR_RECT, ptr::null(), &mut anchor_args);
+         self.request(
+            popup.positioner,
+            XDG_POSITIONER_SET_ANCHOR_RECT,
+            ptr::null(),
+            &mut anchor_args,
+         );
          let mut anchor = [5_u64]; // top-left
-         self.request(popup.positioner, XDG_POSITIONER_SET_ANCHOR, ptr::null(), &mut anchor);
+         self.request(
+            popup.positioner,
+            XDG_POSITIONER_SET_ANCHOR,
+            ptr::null(),
+            &mut anchor,
+         );
          let mut gravity = [5_u64]; // extend down and right from the anchor
-         self.request(popup.positioner, XDG_POSITIONER_SET_GRAVITY, ptr::null(), &mut gravity);
+         self.request(
+            popup.positioner,
+            XDG_POSITIONER_SET_GRAVITY,
+            ptr::null(),
+            &mut gravity,
+         );
          let mut constraints = [0_u64];
-         self.request(popup.positioner, XDG_POSITIONER_SET_CONSTRAINT_ADJUSTMENT, ptr::null(), &mut constraints);
+         self.request(
+            popup.positioner,
+            XDG_POSITIONER_SET_CONSTRAINT_ADJUSTMENT,
+            ptr::null(),
+            &mut constraints,
+         );
 
          let mut surface_args = [0_u64];
          popup.surface = self.request(
@@ -731,12 +867,24 @@ impl State {
             self.api.surface,
             &mut surface_args,
          );
-         if popup.surface.is_null() { return None; }
+         if popup.surface.is_null() {
+            return None;
+         }
 
          let mut scale_args = [popup.buffer_scale as u64];
-         self.request(popup.surface, SURFACE_SET_BUFFER_SCALE, ptr::null(), &mut scale_args);
+         self.request(
+            popup.surface,
+            SURFACE_SET_BUFFER_SCALE,
+            ptr::null(),
+            &mut scale_args,
+         );
          let mut opaque_args = [0_u64];
-         self.request(popup.surface, SURFACE_SET_OPAQUE_REGION, ptr::null(), &mut opaque_args);
+         self.request(
+            popup.surface,
+            SURFACE_SET_OPAQUE_REGION,
+            ptr::null(),
+            &mut opaque_args,
+         );
 
          let mut input_region_args = [0_u64];
          let input_region = self.request(
@@ -747,7 +895,12 @@ impl State {
          );
          if !input_region.is_null() {
             let mut input_args = [input_region as u64];
-            self.request(popup.surface, SURFACE_SET_INPUT_REGION, ptr::null(), &mut input_args);
+            self.request(
+               popup.surface,
+               SURFACE_SET_INPUT_REGION,
+               ptr::null(),
+               &mut input_args,
+            );
             self.destroy_request(input_region, REGION_DESTROY);
          }
 
@@ -758,7 +911,9 @@ impl State {
             self.protocol.xdg_surface,
             &mut xdg_surface_args,
          );
-         if popup.xdg_surface.is_null() { return None; }
+         if popup.xdg_surface.is_null() {
+            return None;
+         }
 
          let parent = glass_wayland::parent_xdg_surface();
          let mut popup_args = [0_u64, parent as u64, popup.positioner as u64];
@@ -768,7 +923,9 @@ impl State {
             self.protocol.xdg_popup,
             &mut popup_args,
          );
-         if popup.popup.is_null() { return None; }
+         if popup.popup.is_null() {
+            return None;
+         }
 
          (self.api.add_listener)(
             popup.xdg_surface,
@@ -828,19 +985,28 @@ impl State {
    fn ensure_buffer(&mut self, popup: &mut Popup) -> bool {
       let width = (popup.actual_width.max(1) as f32 * popup.buffer_scale).ceil() as u32;
       let height = (popup.actual_height.max(1) as f32 * popup.buffer_scale).ceil() as u32;
-      if popup.buffer.as_ref().is_some_and(|buf| buf.width == width && buf.height == height) {
+      if popup
+         .buffer
+         .as_ref()
+         .is_some_and(|buf| buf.width == width && buf.height == height)
+      {
          return true;
       }
       if let Some(old) = popup.buffer.take() {
          self.retire_buffer(old);
       }
-      let len = match (width as usize).checked_mul(height as usize).and_then(|n| n.checked_mul(4)) {
+      let len = match (width as usize)
+         .checked_mul(height as usize)
+         .and_then(|n| n.checked_mul(4))
+      {
          Some(len) if len > 0 && len <= 64 * 1024 * 1024 => len,
          _ => return false,
       };
       let mut template = b"/tmp/sunbird-glass-XXXXXX\0".to_vec();
       let fd = unsafe { libc::mkstemp(template.as_mut_ptr().cast()) };
-      if fd < 0 { return false; }
+      if fd < 0 {
+         return false;
+      }
       unsafe { libc::unlink(template.as_ptr().cast()) };
       if unsafe { libc::ftruncate(fd, len as libc::off_t) } != 0 {
          unsafe { libc::close(fd) };
@@ -862,9 +1028,8 @@ impl State {
       }
       let stride = width.saturating_mul(4);
       let mut pool_args = [0_u64, fd as u64, len as u64];
-      let pool = unsafe {
-         self.request(self.shm, SHM_CREATE_POOL, self.api.shm_pool, &mut pool_args)
-      };
+      let pool =
+         unsafe { self.request(self.shm, SHM_CREATE_POOL, self.api.shm_pool, &mut pool_args) };
       unsafe { libc::close(fd) };
       if pool.is_null() {
          unsafe { libc::munmap(data, len) };
@@ -879,11 +1044,23 @@ impl State {
          u64::from(WL_SHM_FORMAT_ARGB8888),
       ];
       let buffer = unsafe {
-         self.request(pool, SHM_POOL_CREATE_BUFFER, self.api.buffer, &mut buffer_args)
+         self.request(
+            pool,
+            SHM_POOL_CREATE_BUFFER,
+            self.api.buffer,
+            &mut buffer_args,
+         )
       };
       unsafe {
          let mut destroy_pool_args = [0_u64];
-         marshal(self.api, pool, SHM_POOL_DESTROY, ptr::null(), MARSHAL_DESTROY, &mut destroy_pool_args);
+         marshal(
+            self.api,
+            pool,
+            SHM_POOL_DESTROY,
+            ptr::null(),
+            MARSHAL_DESTROY,
+            &mut destroy_pool_args,
+         );
       }
       if buffer.is_null() {
          unsafe { libc::munmap(data, len) };
@@ -922,7 +1099,14 @@ impl State {
             unsafe {
                if !buffer.proxy.is_null() {
                   let mut args = [0_u64];
-                  marshal(api, buffer.proxy, BUFFER_DESTROY, ptr::null(), MARSHAL_DESTROY, &mut args);
+                  marshal(
+                     api,
+                     buffer.proxy,
+                     BUFFER_DESTROY,
+                     ptr::null(),
+                     MARSHAL_DESTROY,
+                     &mut args,
+                  );
                }
                if !buffer.data.is_null() {
                   libc::munmap(buffer.data.cast(), buffer.len);
@@ -936,12 +1120,21 @@ impl State {
    }
 
    fn set_blur_region(&self, popup: &Popup, panel: Panel, holes: &[Rect]) {
-      if popup.blur_object.is_null() { return; }
+      if popup.blur_object.is_null() {
+         return;
+      }
       let mut region_args = [0_u64];
       let region = unsafe {
-         self.request(self.compositor, COMPOSITOR_CREATE_REGION, self.api.region, &mut region_args)
+         self.request(
+            self.compositor,
+            COMPOSITOR_CREATE_REGION,
+            self.api.region,
+            &mut region_args,
+         )
       };
-      if region.is_null() { return; }
+      if region.is_null() {
+         return;
+      }
 
       let width = popup.actual_width.max(1);
       let height = popup.actual_height.max(1);
@@ -976,7 +1169,11 @@ impl State {
       }
 
       unsafe {
-         let opcode = if popup.blur_is_kde { KDE_BLUR_SET_REGION } else { EXT_EFFECT_SET_REGION };
+         let opcode = if popup.blur_is_kde {
+            KDE_BLUR_SET_REGION
+         } else {
+            EXT_EFFECT_SET_REGION
+         };
          let mut region_args = [region as u64];
          self.request(popup.blur_object, opcode, ptr::null(), &mut region_args);
          if popup.blur_is_kde {
@@ -985,7 +1182,12 @@ impl State {
          }
          self.destroy_request(region, REGION_DESTROY);
          let mut commit_surface = [0_u64];
-         self.request(popup.surface, SURFACE_COMMIT, ptr::null(), &mut commit_surface);
+         self.request(
+            popup.surface,
+            SURFACE_COMMIT,
+            ptr::null(),
+            &mut commit_surface,
+         );
       }
    }
 
@@ -996,32 +1198,58 @@ impl State {
          let serial = popup.configure_serial.take().unwrap_or(0);
          unsafe {
             let mut ack = [u64::from(serial)];
-            self.request(popup.xdg_surface, XDG_SURFACE_ACK_CONFIGURE, ptr::null(), &mut ack);
+            self.request(
+               popup.xdg_surface,
+               XDG_SURFACE_ACK_CONFIGURE,
+               ptr::null(),
+               &mut ack,
+            );
          }
          popup.configured = true;
       }
-      if !popup.configured { return; }
+      if !popup.configured {
+         return;
+      }
 
       if popup.region_hash != region_hash {
          self.set_blur_region(popup, panel, &holes);
          popup.region_hash = region_hash;
       }
 
-      if !self.ensure_buffer(popup) { return; }
-      let Some(buffer) = popup.buffer.as_mut() else { return; };
-      if !buffer.released { return; }
-      let material_hash = region_hash ^ panel.blur_radius.to_bits() as u64
-         ^ panel.tint.iter().fold(0_u64, |h, value| h.rotate_left(7) ^ u64::from(value.to_bits()));
-      if popup.material_hash == material_hash { return; }
+      if !self.ensure_buffer(popup) {
+         return;
+      }
+      let Some(buffer) = popup.buffer.as_mut() else {
+         return;
+      };
+      if !buffer.released {
+         return;
+      }
+      let material_hash = region_hash
+         ^ panel.blur_radius.to_bits() as u64
+         ^ panel.tint.iter().fold(0_u64, |h, value| {
+            h.rotate_left(7) ^ u64::from(value.to_bits())
+         });
+      if popup.material_hash == material_hash {
+         return;
+      }
 
-      draw_material(buffer, panel, popup.actual_x, popup.actual_y, popup.scale, popup.buffer_scale, &holes);
+      draw_material(
+         buffer,
+         panel,
+         popup.actual_x,
+         popup.actual_y,
+         popup.scale,
+         popup.buffer_scale,
+         &holes,
+      );
       buffer.released = false;
       unsafe {
          let mut attach = [buffer.proxy as u64, 0, 0];
          self.request(popup.surface, SURFACE_ATTACH, ptr::null(), &mut attach);
          let logical_width = (buffer.width as f32 / popup.scale).ceil() as u64;
-          let logical_height = (buffer.height as f32 / popup.scale).ceil() as u64;
-          let mut damage = [0_u64, 0, logical_width, logical_height];
+         let logical_height = (buffer.height as f32 / popup.scale).ceil() as u64;
+         let mut damage = [0_u64, 0, logical_width, logical_height];
          self.request(popup.surface, SURFACE_DAMAGE, ptr::null(), &mut damage);
          let mut commit = [0_u64];
          self.request(popup.surface, SURFACE_COMMIT, ptr::null(), &mut commit);
@@ -1040,7 +1268,12 @@ impl State {
          if !popup.blur_object.is_null() {
             if popup.blur_is_kde {
                let mut unset = [popup.surface as u64];
-               self.request(self.blur_manager, KDE_MANAGER_UNSET, ptr::null(), &mut unset);
+               self.request(
+                  self.blur_manager,
+                  KDE_MANAGER_UNSET,
+                  ptr::null(),
+                  &mut unset,
+               );
                self.destroy_request(popup.blur_object, KDE_BLUR_RELEASE);
             } else {
                self.destroy_request(popup.blur_object, EXT_EFFECT_DESTROY);
@@ -1069,10 +1302,16 @@ impl State {
 
       let panels = frame.panels.iter().take(6).copied().collect::<Vec<_>>();
       if panels.len() != self.popups.len()
-         || self.popups.iter().zip(&panels).any(|(popup, panel)| !same_panel_rect(popup.requested, *panel) || popup.done)
+         || self
+            .popups
+            .iter()
+            .zip(&panels)
+            .any(|(popup, panel)| !same_panel_rect(popup.requested, *panel) || popup.done)
       {
          let old = std::mem::take(&mut self.popups);
-         for popup in old { self.destroy_popup(popup); }
+         for popup in old {
+            self.destroy_popup(popup);
+         }
          for panel in panels.iter().copied() {
             let surface = glass_wayland::parent_surface();
             let scale = if surface.is_null() {
@@ -1095,8 +1334,11 @@ impl State {
       let ready = !panels.is_empty()
          && self.popups.len() == panels.len()
          && self.popups.iter().all(|popup| {
-            popup.configured && !popup.done && !popup.blur_object.is_null()
-               && popup.buffer.is_some() && popup.material_hash != 0
+            popup.configured
+               && !popup.done
+               && !popup.blur_object.is_null()
+               && popup.buffer.is_some()
+               && popup.material_hash != 0
          });
       // xdg_surface.configure arrives asynchronously after the initial
       // commit. Ask GPUI for one more present so this private queue gets
@@ -1125,20 +1367,32 @@ fn corner_inset(radius: f32, from_edge: f32) -> f32 {
 }
 
 fn hash_geometry(panel: Panel, holes: &[Rect]) -> u64 {
-   let mut hash = 0xcbf29ce484222325_u64;
+   let mut hash = 0xCBF29CE484222325_u64;
    let mut add = |value: u32| {
       hash ^= u64::from(value);
-      hash = hash.wrapping_mul(0x100000001b3);
+      hash = hash.wrapping_mul(0x100000001B3);
    };
    for value in [
-      panel.bounds.x, panel.bounds.y, panel.bounds.width, panel.bounds.height,
-      panel.blur_radius, panel.tint[0], panel.tint[1], panel.tint[2], panel.tint[3],
-      panel.radii[0], panel.radii[1], panel.radii[2], panel.radii[3],
+      panel.bounds.x,
+      panel.bounds.y,
+      panel.bounds.width,
+      panel.bounds.height,
+      panel.blur_radius,
+      panel.tint[0],
+      panel.tint[1],
+      panel.tint[2],
+      panel.tint[3],
+      panel.radii[0],
+      panel.radii[1],
+      panel.radii[2],
+      panel.radii[3],
    ] {
       add(value.to_bits());
    }
    for rect in holes {
-      for value in [rect.x, rect.y, rect.width, rect.height] { add(value.to_bits()); }
+      for value in [rect.x, rect.y, rect.width, rect.height] {
+         add(value.to_bits());
+      }
    }
    hash
 }
@@ -1147,20 +1401,40 @@ fn hsl_to_rgb(h: f32, s: f32, l: f32) -> [f32; 3] {
    let h = (h * 360.0).rem_euclid(360.0) / 60.0;
    let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
    let x = c * (1.0 - (h.rem_euclid(2.0) - 1.0).abs());
-   let (r, g, b) = if h < 1.0 { (c, x, 0.0) }
-      else if h < 2.0 { (x, c, 0.0) }
-      else if h < 3.0 { (0.0, c, x) }
-      else if h < 4.0 { (0.0, x, c) }
-      else if h < 5.0 { (x, 0.0, c) }
-      else { (c, 0.0, x) };
+   let (r, g, b) = if h < 1.0 {
+      (c, x, 0.0)
+   } else if h < 2.0 {
+      (x, c, 0.0)
+   } else if h < 3.0 {
+      (0.0, c, x)
+   } else if h < 4.0 {
+      (0.0, x, c)
+   } else if h < 5.0 {
+      (x, 0.0, c)
+   } else {
+      (c, 0.0, x)
+   };
    let m = l - c * 0.5;
    [r + m, g + m, b + m]
 }
 
-fn draw_material(buffer: &mut Buffer, panel: Panel, origin_x: i32, origin_y: i32, scale: f32, buffer_scale: f32, holes: &[Rect]) {
+fn draw_material(
+   buffer: &mut Buffer,
+   panel: Panel,
+   origin_x: i32,
+   origin_y: i32,
+   scale: f32,
+   buffer_scale: f32,
+   holes: &[Rect],
+) {
    let width = buffer.width as usize;
    let height = buffer.height as usize;
-   if width.checked_mul(height).is_none_or(|len| len.saturating_mul(4) > buffer.len) { return; }
+   if width
+      .checked_mul(height)
+      .is_none_or(|len| len.saturating_mul(4) > buffer.len)
+   {
+      return;
+   }
    let base = hsl_to_rgb(panel.tint[0], panel.tint[1], panel.tint[2]);
    let alpha = panel.tint[3].clamp(0.04, 0.55);
    let radii = panel.radii.map(|r| r / scale);
@@ -1171,28 +1445,33 @@ fn draw_material(buffer: &mut Buffer, panel: Panel, origin_x: i32, origin_y: i32
    let mut hole_mask = vec![0_u8; width * height];
    for rect in holes {
       let x0 = ((rect.x / scale - origin_x as f32) * buffer_scale)
-         .floor().clamp(0.0, width as f32) as usize;
+         .floor()
+         .clamp(0.0, width as f32) as usize;
       let y0 = ((rect.y / scale - origin_y as f32) * buffer_scale)
-         .floor().clamp(0.0, height as f32) as usize;
+         .floor()
+         .clamp(0.0, height as f32) as usize;
       let x1 = (((rect.x + rect.width) / scale - origin_x as f32) * buffer_scale)
-         .ceil().clamp(0.0, width as f32) as usize;
+         .ceil()
+         .clamp(0.0, width as f32) as usize;
       let y1 = (((rect.y + rect.height) / scale - origin_y as f32) * buffer_scale)
-         .ceil().clamp(0.0, height as f32) as usize;
+         .ceil()
+         .clamp(0.0, height as f32) as usize;
       for row in y0..y1 {
          hole_mask[row * width + x0..row * width + x1].fill(1);
       }
    }
-   let pixels = unsafe { std::slice::from_raw_parts_mut(buffer.data.cast::<u32>(), width * height) };
+   let pixels =
+      unsafe { std::slice::from_raw_parts_mut(buffer.data.cast::<u32>(), width * height) };
    for py in 0..height {
       let y = (py as f32 + 0.5) / buffer_scale;
       for px in 0..width {
          let x = (px as f32 + 0.5) / buffer_scale;
          let index = py * width + px;
-         if inside_rounded_rect(x, y, logical_width, logical_height, radii)
-            && hole_mask[index] == 0
+         if inside_rounded_rect(x, y, logical_width, logical_height, radii) && hole_mask[index] == 0
          {
             // Directional top-left sheen and a restrained lower-edge shadow.
-            let diagonal = (1.0 - (x / logical_width * 0.62 + y / logical_height * 0.70)).clamp(0.0, 1.0);
+            let diagonal =
+               (1.0 - (x / logical_width * 0.62 + y / logical_height * 0.70)).clamp(0.0, 1.0);
             let edge = x.min(y).min(logical_width - x).min(logical_height - y);
             let rim = (1.35 - edge).clamp(0.0, 1.0) * 0.26;
             let sheen = diagonal * 0.12 + rim;
@@ -1218,16 +1497,26 @@ fn draw_material(buffer: &mut Buffer, panel: Panel, origin_x: i32, origin_y: i32
 fn inside_rounded_rect(x: f32, y: f32, width: f32, height: f32, r: [f32; 4]) -> bool {
    let (tl, tr, br, bl) = (r[0].max(0.0), r[1].max(0.0), r[2].max(0.0), r[3].max(0.0));
    let corner = |cx: f32, cy: f32, radius: f32| {
-      if radius <= 0.0 { true } else {
+      if radius <= 0.0 {
+         true
+      } else {
          let dx = x - cx;
          let dy = y - cy;
          dx * dx + dy * dy <= radius * radius
       }
    };
-   if x < tl && y < tl { return corner(tl, tl, tl); }
-   if x > width - tr && y < tr { return corner(width - tr, tr, tr); }
-   if x > width - br && y > height - br { return corner(width - br, height - br, br); }
-   if x < bl && y > height - bl { return corner(bl, height - bl, bl); }
+   if x < tl && y < tl {
+      return corner(tl, tl, tl);
+   }
+   if x > width - tr && y < tr {
+      return corner(width - tr, tr, tr);
+   }
+   if x > width - br && y > height - br {
+      return corner(width - br, height - br, br);
+   }
+   if x < bl && y > height - bl {
+      return corner(bl, height - bl, bl);
+   }
    true
 }
 

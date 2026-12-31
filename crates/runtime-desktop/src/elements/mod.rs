@@ -86,25 +86,18 @@ macro_rules! hook {
    }};
 }
 
+#[cfg(target_os = "linux")] pub(crate) mod glass_wayland;
+#[cfg(target_os = "linux")] mod glass_wayland_native;
 pub mod gradient;
+#[cfg(x86_desktop)] mod gray;
 mod layout;
 #[cfg(all(x86_desktop, any(windows, target_os = "linux")))]
 pub mod lens;
-#[cfg(x86_desktop)]
-mod gray;
 mod paint;
-#[cfg(target_os = "linux")]
-pub(crate) mod glass_wayland;
-#[cfg(target_os = "linux")]
-mod glass_wayland_native;
 mod path;
 mod region;
-#[cfg(all(windows, x86_desktop))]
-pub mod sharp;
-#[cfg(all(windows, target_arch = "x86_64"))]
-mod win64;
-
-pub use layout::at_zoom;
+#[cfg(all(windows, x86_desktop))] pub mod sharp;
+#[cfg(all(windows, target_arch = "x86_64"))] mod win64;
 
 use std::{
    cell::RefCell,
@@ -134,6 +127,7 @@ use std::{
    time::Duration,
 };
 
+pub use layout::at_zoom;
 use phoenix_hook::{
    Hook as _,
    Inline,
@@ -463,7 +457,7 @@ pub fn install(image: &Image<'static>, ix: &crate::located::LazyIndex<'_>) {
       Ok::<_, String>(Found {
          layout,
          styles: crate::located::ELEMENT_STYLES.get(ix)?,
-         gpui:   crate::gpui::layout().ok_or("GPUI layouts did not decode")?,
+         gpui: crate::gpui::layout().ok_or("GPUI layouts did not decode")?,
          paints: crate::located::ELEMENT_PAINTS.get(ix)?,
          nodes: crate::located::ELEMENT_NODES.get(ix)?,
          svg: crate::located::ELEMENT_SVG.get(ix)?,
@@ -471,8 +465,13 @@ pub fn install(image: &Image<'static>, ix: &crate::located::LazyIndex<'_>) {
       })
    })();
    let found = found.and_then(|found| {
-      let outside = found.targets().into_iter().find(|&target| !image.is_code(target));
-      outside.map_or(Ok(found), |target| Err(format!("{target:#x} is not in Discord's code")))
+      let outside = found
+         .targets()
+         .into_iter()
+         .find(|&target| !image.is_code(target));
+      outside.map_or(Ok(found), |target| {
+         Err(format!("{target:#x} is not in Discord's code"))
+      })
    });
    match found {
       Ok(found) => {
@@ -526,7 +525,12 @@ fn measure_composer() -> bool {
 fn hooks(sheet: Option<&Sheet>) -> [(&'static Hook, bool); 7] {
    let ending = |target| sheet.is_some_and(|sheet| sheet.index.any_ending_in(target));
    let glass = sheet.is_some_and(|sheet| {
-      sheet.rules.iter().any(|rule| rule.props.iter().any(|prop| matches!(prop, Prop::BackdropBlur(_))))
+      sheet.rules.iter().any(|rule| {
+         rule
+            .props
+            .iter()
+            .any(|prop| matches!(prop, Prop::BackdropBlur(_)))
+      })
    });
    #[cfg(target_os = "linux")]
    glass_wayland::set_active(glass);
@@ -552,7 +556,20 @@ fn hooks(sheet: Option<&Sheet>) -> [(&'static Hook, bool); 7] {
       // Header icons and the message box measure their bounds here.
       (
          quad,
-         ending(Target::Box) || lens || row || measure_icons() || measure_composer() || voicing() || sheet.is_some_and(|sheet| sheet.rules.iter().any(|rule| rule.props.iter().any(|prop| matches!(prop, Prop::BackdropBlur(_))))),
+         ending(Target::Box)
+            || lens
+            || row
+            || measure_icons()
+            || measure_composer()
+            || voicing()
+            || sheet.is_some_and(|sheet| {
+               sheet.rules.iter().any(|rule| {
+                  rule
+                     .props
+                     .iter()
+                     .any(|prop| matches!(prop, Prop::BackdropBlur(_)))
+               })
+            }),
       ),
    ]
 }
@@ -590,7 +607,10 @@ fn sync(sheet: Option<&Sheet>) {
 fn paints_px(sheet: &Sheet) -> bool {
    sheet.rules.iter().any(|rule| {
       matches!(rule.target(), Target::Box | Target::Icon | Target::Image)
-         && rule.props.iter().any(|prop| matches!(prop, Prop::Edge(_, _, Len::Px(_))))
+         && rule
+            .props
+            .iter()
+            .any(|prop| matches!(prop, Prop::Edge(_, _, Len::Px(_))))
    })
 }
 
@@ -702,7 +722,8 @@ fn fonts(faces: &[Face], file: &str, home: Option<&Path>) -> Fonts {
       path.starts_with(&base).then_some(path)
    };
    let families = |url: &str| {
-      let path = contained(url).ok_or_else(|| format!("no font file {url} in the themes folder"))?;
+      let path =
+         contained(url).ok_or_else(|| format!("no font file {url} in the themes folder"))?;
       crate::gpui_font::load(&path)
    };
    faces
@@ -722,7 +743,9 @@ fn fonts(faces: &[Face], file: &str, home: Option<&Path>) -> Fonts {
 /// Puts the newest published rules in effect for Discord's `mode`: whether
 /// Discord has to draw everything again. On the UI thread only.
 pub fn flush(mode: ThemeMode) -> bool {
-   FLUSHED.try_with(|flushed| flushed.borrow_mut().flush(mode)).unwrap_or(false)
+   FLUSHED
+      .try_with(|flushed| flushed.borrow_mut().flush(mode))
+      .unwrap_or(false)
 }
 
 /// What the flush keeps from one to the next.
@@ -840,7 +863,11 @@ impl Flushed {
          return crate::gpui_font::set_theme([]).0;
       };
       let in_file = |url: &str| {
-         self.fonts.iter().find(|(known, _)| known == url).map(|(_, families)| families)
+         self
+            .fonts
+            .iter()
+            .find(|(known, _)| known == url)
+            .map(|(_, families)| families)
       };
       let installed = std::cell::OnceCell::new();
       let missing = |family: &str| {
@@ -874,7 +901,11 @@ impl Flushed {
                   [only] if crate::gpui_font::is_discords(&face.family) => only,
                   _ => {
                      let holds = families.join(", ");
-                     log::warn!("element rules: line {}: {url} holds {holds}, not {}", face.line, face.family);
+                     log::warn!(
+                        "element rules: line {}: {url} holds {holds}, not {}",
+                        face.line,
+                        face.family
+                     );
                      return None;
                   },
                }
@@ -918,9 +949,17 @@ type PassFn = unsafe extern "C" fn();
 
 /// The ninth is the SVG painter's alone, which Win64 passes on apart
 /// ([`win64::forward`]).
-const INTS: usize = if cfg!(all(windows, target_arch = "x86_64")) { 8 } else { 9 };
+const INTS: usize = if cfg!(all(windows, target_arch = "x86_64")) {
+   8
+} else {
+   9
+};
 /// Win64 has four float registers, each standing for an argument's place.
-const FLOATS: usize = if cfg!(all(windows, target_arch = "x86_64")) { 4 } else { 8 };
+const FLOATS: usize = if cfg!(all(windows, target_arch = "x86_64")) {
+   4
+} else {
+   8
+};
 
 /// The registers of one call, so that a hook passes on whatever the function
 /// takes, and not only what the hook reads: the first nine integer arguments,
@@ -936,15 +975,26 @@ impl Call {
    /// Float argument `index`, which comes after `ints` integer ones, as an
    /// `f32`: Win64 places it after them, as `Isa::int_arg` counts.
    fn float(&self, index: usize, ints: usize) -> f32 {
-      let at = if cfg!(all(windows, target_arch = "x86_64")) { index + ints } else { index };
-      let bits = self.d.get(at).map_or_else(|| self.x.get(at).map_or(0, |&x| x as u64), |d| d.to_bits());
+      let at = if cfg!(all(windows, target_arch = "x86_64")) {
+         index + ints
+      } else {
+         index
+      };
+      let bits = self
+         .d
+         .get(at)
+         .map_or_else(|| self.x.get(at).map_or(0, |&x| x as u64), |d| d.to_bits());
       f32::from_bits(u32::try_from(bits & u64::from(u32::MAX)).unwrap_or(0))
    }
 
    /// Integer argument `index`, which comes after `floats` float ones: Win64
    /// places it after them too.
    fn int(&self, index: usize, floats: usize) -> usize {
-      let at = if cfg!(all(windows, target_arch = "x86_64")) { index + floats } else { index };
+      let at = if cfg!(all(windows, target_arch = "x86_64")) {
+         index + floats
+      } else {
+         index
+      };
       self.x.get(at).copied().unwrap_or(0)
    }
 
@@ -963,7 +1013,11 @@ impl Call {
             d: [d0, d1, d2, d3, d4, d5, d6, d7],
          } = *self;
          // SAFETY: forwarded from the caller.
-         unsafe { target(x0, x1, x2, x3, x4, x5, x6, x7, x8, d0, d1, d2, d3, d4, d5, d6, d7) }
+         unsafe {
+            target(
+               x0, x1, x2, x3, x4, x5, x6, x7, x8, d0, d1, d2, d3, d4, d5, d6, d7,
+            )
+         }
       }
    }
 }
@@ -1113,7 +1167,12 @@ mod tests {
    #[test]
    fn a_recording_counts_each_path_most_often_first_up_to_its_limit_and_lights_one() {
       let _guard = TEST_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-      let clear = || super::SEEN.lock().unwrap_or_else(PoisonError::into_inner).clear();
+      let clear = || {
+         super::SEEN
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear()
+      };
       clear();
       super::RECORDING.store(true, std::sync::atomic::Ordering::Release);
       let [chat, rail]: [&[&[u8]]; 2] = [&[b"app", b"chat"], &[b"app", b"rail"]];
@@ -1125,7 +1184,10 @@ mod tests {
          .iter()
          .map(|seen| (seen.id.as_str(), seen.path.join(" "), seen.count))
          .collect::<Vec<_>>();
-      assert_eq!(ids, [("chat", "app chat".to_owned(), 2), ("rail", "app rail".to_owned(), 1)]);
+      assert_eq!(ids, [
+         ("chat", "app chat".to_owned(), 2),
+         ("rail", "app rail".to_owned(), 1)
+      ]);
       super::light(Some(vec!["app".to_owned(), "rail".to_owned()]));
       assert!(super::seen(rail) && !super::seen(chat) && !super::seen(&[b"rail"]));
       super::light(None);
@@ -1161,16 +1223,26 @@ mod tests {
       let elements = Arc::new(ThemeSpec::parse_css(css).elements());
       std::thread::scope(|scope| scope.spawn(|| apply(Some(&elements), "t", None)).join())
          .expect("apply");
-      assert!(sheet(|_| true).is_none(), "nothing in effect before the flush");
+      assert!(
+         sheet(|_| true).is_none(),
+         "nothing in effect before the flush"
+      );
       for (mode, rules) in [(ThemeMode::Dark, 1), (ThemeMode::Light, 2)] {
          assert!(flush(mode), "{mode:?} redraws");
-         assert_eq!(sheet(|_| true).map(|sheet| sheet.rules.len()), Some(rules), "{mode:?}");
+         assert_eq!(
+            sheet(|_| true).map(|sheet| sheet.rules.len()),
+            Some(rules),
+            "{mode:?}"
+         );
          assert!(!flush(mode), "{mode:?} again draws nothing");
       }
       apply(None, "t", None);
       assert!(flush(ThemeMode::Light));
       assert!(sheet(|_| true).is_none());
-      assert!(!flush(ThemeMode::Dark), "a mode switch without rules draws nothing");
+      assert!(
+         !flush(ThemeMode::Dark),
+         "a mode switch without rules draws nothing"
+      );
       reset();
    }
 
@@ -1209,22 +1281,33 @@ mod tests {
       };
       save_config(&home.join("themes.json"), &config).expect("themes.json");
       let causes: [(&str, fn()); 2] = [
-         ("a locator misses", || off("element layout: no div layout".to_owned())),
-         ("a hook panics", || guard("styling a container", || panic!("in a hook"))),
+         ("a locator misses", || {
+            off("element layout: no div layout".to_owned())
+         }),
+         ("a hook panics", || {
+            guard("styling a container", || panic!("in a hook"))
+         }),
       ];
       for (cause, fail) in causes {
          reset_for_test();
          reset();
          mana_theme::load_persisted(&home);
          flush(ThemeMode::Dark);
-         assert!(sheet(|_| true).is_some_and(|sheet| sheet.rules.len() == 1), "{cause}");
+         assert!(
+            sheet(|_| true).is_some_and(|sheet| sheet.rules.len() == 1),
+            "{cause}"
+         );
          fail();
          assert!(sheet(|_| true).is_none(), "{cause}: off at once");
          mana_theme::load_persisted(&home);
          flush(ThemeMode::Dark);
          assert!(sheet(|_| true).is_none(), "{cause}: element rules stay off");
          assert_eq!(mana_theme::radius_scale(), Some(1.2), "{cause}");
-         assert_eq!(shown("background-base-low"), Some(Color::rgb(0x10, 0x20, 0x30)), "{cause}");
+         assert_eq!(
+            shown("background-base-low"),
+            Some(Color::rgb(0x10, 0x20, 0x30)),
+            "{cause}"
+         );
       }
       reset_for_test();
       reset();
@@ -1240,8 +1323,11 @@ mod tests {
       reset();
       let home = std::env::temp_dir().join(format!("sunbird-font-test-{}", std::process::id()));
       std::fs::create_dir_all(home.join("themes/fonts")).expect("fonts folder");
-      std::fs::copy("/System/Library/Fonts/Geneva.ttf", home.join("themes/fonts/g.ttf"))
-         .expect("a font file");
+      std::fs::copy(
+         "/System/Library/Fonts/Geneva.ttf",
+         home.join("themes/fonts/g.ttf"),
+      )
+      .expect("a font file");
       let css = "@font-face { font-family: \"gg sans\"; src: url(\"fonts/g.ttf\"); }";
       let elements = Arc::new(ThemeSpec::parse_css(css).elements());
       apply(Some(&elements), "t", Some(&home));
@@ -1251,8 +1337,11 @@ mod tests {
       flush(ThemeMode::Dark);
       assert_eq!(crate::gpui_font::theme().0, "");
       std::fs::create_dir_all(home.join("themes/pack/fonts")).expect("theme folder");
-      std::fs::copy("/System/Library/Fonts/Geneva.ttf", home.join("themes/pack/fonts/g.ttf"))
-         .expect("a font in the theme folder");
+      std::fs::copy(
+         "/System/Library/Fonts/Geneva.ttf",
+         home.join("themes/pack/fonts/g.ttf"),
+      )
+      .expect("a font in the theme folder");
       apply(Some(&elements), "pack/theme.css", Some(&home));
       flush(ThemeMode::Dark);
       assert_eq!(crate::gpui_font::theme().0, "Geneva");
