@@ -52,11 +52,13 @@ impl Rect {
 }
 
 /// A glass panel found in the current GPUI scene.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Panel {
    pub window:      usize,
    /// Paint order of the panel background; later child elements stay sharp.
    pub order:       u64,
+   /// Stable identity derived from the selector that supplied backdrop-filter.
+   pub identity:    u64,
    pub bounds:      Rect,
    /// GPUI order: top-left, top-right, bottom-right, bottom-left.
    pub radii:       [f32; 4],
@@ -94,9 +96,6 @@ pub fn active() -> bool {
 
 /// True only when the KWin popup for this exact panel geometry is ready.
 pub fn overlay_ready_for(window: usize, bounds: [f32; 4]) -> bool {
-   if !OVERLAY_READY.load(Ordering::Acquire) {
-      return false;
-   }
    READY_PANELS.with_borrow(|panels| {
       panels.iter().any(|panel| {
          panel.window == window
@@ -206,6 +205,7 @@ pub fn capture_glyph(window: usize, x: f32, y: f32, size: f32) {
 /// made transparent; the popup backend paints the tinted glass surface.
 pub fn capture_panel(
    window: usize,
+   identity: u64,
    bounds: [f32; 4],
    radii: [f32; 4],
    blur_radius: f32,
@@ -229,6 +229,7 @@ pub fn capture_panel(
       frame.panels.push(Panel {
          window,
          order,
+         identity,
          bounds: rect,
          radii,
          blur_radius: blur_radius.clamp(0.0, 64.0),
@@ -257,17 +258,15 @@ pub fn present_frame() {
       WARNED_NO_PARENT.store(false, Ordering::Release);
       let panels = frame.panels.clone();
       let was_ready = OVERLAY_READY.load(Ordering::Acquire);
-      let ready = super::glass_wayland_native::present(frame);
-      if ready {
-         READY_PANELS.with_borrow_mut(|current| *current = panels);
-      } else {
-         READY_PANELS.with_borrow_mut(Vec::clear);
-      }
+      let previous = READY_PANELS.with_borrow(Clone::clone);
+      let ready_panels = super::glass_wayland_native::present(frame);
+      let ready = !panels.is_empty() && ready_panels.len() == panels.len();
+      let changed = previous != ready_panels;
+      READY_PANELS.with_borrow_mut(|current| *current = ready_panels);
       OVERLAY_READY.store(ready, Ordering::Release);
-      // The parent quad was painted before this post-draw hook. Request one
-      // more present so repaint can clear its fill only after this geometry
-      // has a matching, configured compositor popup.
-      if ready != was_ready {
+      // Repaint when any individual panel becomes ready or loses readiness.
+      // One pending popup must not keep already-ready panels opaque.
+      if ready != was_ready || changed {
          crate::os::Os::force_redraw(None);
       }
       return;
@@ -342,6 +341,7 @@ mod tests {
       let panel = Panel {
          window:      10,
          order:       2,
+         identity:    1,
          bounds:      Rect {
             x:      10.0,
             y:      10.0,
