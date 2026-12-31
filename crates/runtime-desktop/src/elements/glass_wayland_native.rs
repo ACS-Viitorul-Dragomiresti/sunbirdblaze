@@ -1312,6 +1312,7 @@ impl State {
          for popup in old {
             self.destroy_popup(popup);
          }
+         let mut created = false;
          for panel in panels.iter().copied() {
             let surface = glass_wayland::parent_surface();
             let scale = if surface.is_null() {
@@ -1321,7 +1322,14 @@ impl State {
             };
             if let Some(popup) = self.create_popup(panel, scale) {
                self.popups.push(popup);
+               created = true;
             }
+         }
+         // The initial xdg_popup commit is configured asynchronously. Ask
+         // GPUI for another frame so this private Wayland queue dispatches
+         // the configure event even when Discord is otherwise idle.
+         if created {
+            crate::os::Os::request_frames();
          }
       }
 
@@ -1340,12 +1348,6 @@ impl State {
                && popup.buffer.is_some()
                && popup.material_hash != 0
          });
-      // xdg_surface.configure arrives asynchronously after the initial
-      // commit. Ask GPUI for one more present so this private queue gets
-      // dispatched even when Discord's UI is otherwise idle.
-      if !ready && !panels.is_empty() {
-         crate::frames::present_again(true);
-      }
       ready
    }
 }
