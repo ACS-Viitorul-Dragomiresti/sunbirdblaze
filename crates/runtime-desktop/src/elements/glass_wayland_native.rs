@@ -6,6 +6,8 @@
 //! removed from both the buffer and blur region so the original text/icons
 //! show through sharply.
 
+use crate::os::DesktopOs;
+
 use std::{
    cell::RefCell,
    ffi::{
