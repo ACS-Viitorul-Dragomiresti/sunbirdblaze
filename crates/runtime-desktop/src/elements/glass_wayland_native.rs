@@ -542,8 +542,13 @@ impl State {
             registry,
             (&raw const REGISTRY_LISTENER).cast(),
             ptr::null_mut(),
-         )
-      };
+         );
+         // The registry list belongs to this private queue. Read it once now;
+         // future frame callbacks only dispatch already-pending events.
+         if (api.roundtrip_queue)(display, queue) < 0 {
+            return None;
+         }
+      }
       Some(Self {
          api,
          protocol: protocol(api),
@@ -556,6 +561,7 @@ impl State {
          blur_manager: ptr::null_mut(),
          blur_is_kde: false,
          popups: Vec::new(),
+         retired_buffers: Vec::new(),
       })
    }
 
@@ -864,13 +870,15 @@ impl State {
    }
 
    fn collect_retired_buffers(&mut self) {
+      let api = self.api;
+      let retired = std::mem::take(&mut self.retired_buffers);
       let mut pending = Vec::new();
-      for buffer in self.retired_buffers.drain(..) {
+      for buffer in retired {
          if buffer.released {
             unsafe {
                if !buffer.proxy.is_null() {
                   let mut args = [0_u64];
-                  marshal(self.api, buffer.proxy, BUFFER_DESTROY, ptr::null(), MARSHAL_DESTROY, &mut args);
+                  marshal(api, buffer.proxy, BUFFER_DESTROY, ptr::null(), MARSHAL_DESTROY, &mut args);
                }
                if !buffer.data.is_null() {
                   libc::munmap(buffer.data.cast(), buffer.len);
