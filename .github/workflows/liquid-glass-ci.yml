@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/per-element-liquid-glass
+      - fix/wayland-glass-popup-reconcile
   pull_request:
     branches:
       - main
