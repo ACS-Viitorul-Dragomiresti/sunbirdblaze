@@ -1300,7 +1300,17 @@ impl State {
          return false;
       }
 
-      let panels = frame.panels.iter().take(6).copied().collect::<Vec<_>>();
+      const MAX_GLASS_PANELS: usize = 12;
+      if frame.panels.len() > MAX_GLASS_PANELS {
+         // Fail closed rather than clearing the source fill for a panel that
+         // has no matching compositor surface.
+         let old = std::mem::take(&mut self.popups);
+         for popup in old.into_iter().rev() {
+            self.destroy_popup(popup);
+         }
+         return false;
+      }
+      let panels = frame.panels.clone();
       let parent_surface = glass_wayland::parent_surface();
       let scale = if parent_surface.is_null() {
          1.0
