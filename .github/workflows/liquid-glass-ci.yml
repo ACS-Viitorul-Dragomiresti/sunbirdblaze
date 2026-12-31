@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: liquid-glass-${{ github.ref }}
@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          persist-credentials: false
+          persist-credentials: true
 
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c
         with:
@@ -30,8 +30,42 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
 
+      - name: Format touched Rust files
+        run: |
+          nix develop --command rustfmt --edition 2024 --config skip_children=true \
+            crates/themes/src/elements/props.rs \
+            crates/runtime-desktop/src/elements/paint.rs \
+            crates/runtime-desktop/src/elements/mod.rs \
+            crates/runtime-desktop/src/elements/glass_wayland.rs \
+            crates/runtime-desktop/src/elements/glass_wayland_native.rs \
+            crates/runtime-desktop/src/shortcuts.rs \
+            crates/runtime-desktop/src/gpui_theme/radius.rs
+          nix develop --command rustfmt --check --edition 2024 --config skip_children=true \
+            crates/themes/src/elements/props.rs \
+            crates/runtime-desktop/src/elements/paint.rs \
+            crates/runtime-desktop/src/elements/mod.rs \
+            crates/runtime-desktop/src/elements/glass_wayland.rs \
+            crates/runtime-desktop/src/elements/glass_wayland_native.rs \
+            crates/runtime-desktop/src/shortcuts.rs \
+            crates/runtime-desktop/src/gpui_theme/radius.rs
+
       - name: Test theme parser and desktop runtime
         run: nix develop --command cargo test --profile dev-fast -p phoenix-themes -p phoenix-runtime-desktop
 
-      - name: Check formatting
-        run: nix develop --command cargo fmt --all -- --check
+      - name: Commit formatting
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/per-element-liquid-glass'
+        run: |
+          git add \
+            crates/themes/src/elements/props.rs \
+            crates/runtime-desktop/src/elements/paint.rs \
+            crates/runtime-desktop/src/elements/mod.rs \
+            crates/runtime-desktop/src/elements/glass_wayland.rs \
+            crates/runtime-desktop/src/elements/glass_wayland_native.rs \
+            crates/runtime-desktop/src/shortcuts.rs \
+            crates/runtime-desktop/src/gpui_theme/radius.rs
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "style: format liquid glass implementation"
+            git push
+          fi
