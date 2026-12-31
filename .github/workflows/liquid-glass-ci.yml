@@ -63,11 +63,11 @@ jobs:
         run: |
           mkdir -p dist
           cp result/libphoenix-linux-x86_64.so dist/libphoenix.so
-          cp result/version dist/version
+          printf '%s\n' "$GITHUB_SHA" > dist/BUILD.txt
           file dist/libphoenix.so
           readelf -h dist/libphoenix.so
           sha256sum dist/libphoenix.so > dist/SHA256SUMS
-          cat dist/version dist/SHA256SUMS
+          cat dist/BUILD.txt dist/SHA256SUMS
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
