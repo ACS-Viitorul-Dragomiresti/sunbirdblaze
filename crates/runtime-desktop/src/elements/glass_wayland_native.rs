@@ -446,6 +446,7 @@ struct Popup {
    actual_height:    i32,
    configure_serial: Option<u32>,
    configured:       bool,
+   render_nudges:     u8,
    done:             bool,
    buffer:           Option<Box<Buffer>>,
    material_hash:    u64,
@@ -470,6 +471,7 @@ impl Popup {
          actual_height: (panel.bounds.height / scale).round() as i32,
          configure_serial: None,
          configured: false,
+         render_nudges: 0,
          done: false,
          buffer: None,
          material_hash: 0,
@@ -1123,9 +1125,9 @@ impl State {
       self.retired_buffers = pending;
    }
 
-   fn set_blur_region(&self, popup: &Popup, panel: Panel, holes: &[Rect]) {
+   fn set_blur_region(&self, popup: &Popup, panel: Panel, holes: &[Rect]) -> bool {
       if popup.blur_object.is_null() {
-         return;
+         return false;
       }
       let mut region_args = [0_u64];
       let region = unsafe {
@@ -1137,7 +1139,7 @@ impl State {
          )
       };
       if region.is_null() {
-         return;
+         return false;
       }
 
       let width = popup.actual_width.max(1);
@@ -1185,14 +1187,8 @@ impl State {
             self.request(popup.blur_object, KDE_BLUR_COMMIT, ptr::null(), &mut commit);
          }
          self.destroy_request(region, REGION_DESTROY);
-         let mut commit_surface = [0_u64];
-         self.request(
-            popup.surface,
-            SURFACE_COMMIT,
-            ptr::null(),
-            &mut commit_surface,
-         );
       }
+      true
    }
 
    fn update_popup(&mut self, popup: &mut Popup, panel: Panel, frame: &Frame) {
@@ -1216,7 +1212,9 @@ impl State {
       }
 
       if popup.region_hash != region_hash {
-         self.set_blur_region(popup, panel, &holes);
+         if !self.set_blur_region(popup, panel, &holes) {
+            return;
+         }
          popup.region_hash = region_hash;
       }
 
@@ -1229,11 +1227,7 @@ impl State {
       if !buffer.released {
          return;
       }
-      let material_hash = region_hash
-         ^ panel.blur_radius.to_bits() as u64
-         ^ panel.tint.iter().fold(0_u64, |h, value| {
-            h.rotate_left(7) ^ u64::from(value.to_bits())
-         });
+      let material_hash = hash_material(panel, &holes);
       if popup.material_hash == material_hash {
          return;
       }
@@ -1300,7 +1294,7 @@ impl State {
       self.collect_retired_buffers();
       if !self.ready() {
          let old = std::mem::take(&mut self.popups);
-         for popup in old {
+         for popup in old.into_iter().rev() {
             self.destroy_popup(popup);
          }
          return false;
@@ -1324,18 +1318,10 @@ impl State {
          for popup in old {
             self.destroy_popup(popup);
          }
-         let mut created = false;
          for panel in panels.iter().copied() {
             if let Some(popup) = self.create_popup(panel, scale) {
                self.popups.push(popup);
-               created = true;
             }
-         }
-         // The initial xdg_popup commit is configured asynchronously. Ask
-         // GPUI for another frame so this private Wayland queue dispatches
-         // the configure event even when Discord is otherwise idle.
-         if created {
-            crate::os::Os::request_frames();
          }
       }
 
@@ -1347,13 +1333,31 @@ impl State {
       unsafe { (self.api.flush)(self.display) };
       let ready = !panels.is_empty()
          && self.popups.len() == panels.len()
-         && self.popups.iter().all(|popup| {
+         && self.popups.iter().zip(&panels).all(|(popup, panel)| {
+            let holes = glass_wayland::cutouts(&frame, *panel);
+            let region_hash = hash_geometry(*panel, &holes);
             popup.configured
                && !popup.done
                && !popup.blur_object.is_null()
                && popup.buffer.is_some()
-               && popup.material_hash != 0
+               && popup.region_hash == region_hash
+               && popup.material_hash == hash_material(*panel, &holes)
          });
+      if !ready && !panels.is_empty() {
+         // The configure event and wl_buffer.release arrive on our private
+         // queue. Chain a few compositor-paced frames to dispatch them even
+         // when Discord is otherwise idle, but never run a permanent loop.
+         let mut request_next = false;
+         for popup in &mut self.popups {
+            if !popup.done && popup.render_nudges < 8 {
+               popup.render_nudges += 1;
+               request_next = true;
+            }
+         }
+         if request_next {
+            crate::os::Os::frame_again();
+         }
+      }
       ready
    }
 }
@@ -1403,6 +1407,15 @@ fn hash_geometry(panel: Panel, holes: &[Rect]) -> u64 {
       }
    }
    hash
+}
+
+fn hash_material(panel: Panel, holes: &[Rect]) -> u64 {
+   let region_hash = hash_geometry(panel, holes);
+   region_hash
+      ^ panel.blur_radius.to_bits() as u64
+      ^ panel.tint.iter().fold(0_u64, |h, value| {
+         h.rotate_left(7) ^ u64::from(value.to_bits())
+      })
 }
 
 fn hsl_to_rgb(h: f32, s: f32, l: f32) -> [f32; 3] {
