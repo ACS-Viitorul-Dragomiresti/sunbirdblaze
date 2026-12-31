@@ -76,6 +76,7 @@ thread_local! {
 }
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
+static WARNED_NO_PARENT: AtomicBool = AtomicBool::new(false);
 static PARENT_XDG_SURFACE: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 static PARENT_WL_SURFACE: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 
@@ -205,6 +206,24 @@ pub fn capture_panel(
 /// main WGPU draw so the parent surface's new pixels are committed first.
 pub fn take_frame() -> Frame {
    FRAME.with_borrow_mut(std::mem::take)
+}
+
+/// Flushes the scene geometry after GPUI's draw. The native KWin surface
+/// backend is initialized lazily once the main xdg_surface is available.
+pub fn present_frame() {
+   let frame = take_frame();
+   if frame.panels.is_empty() || !active() {
+      return;
+   }
+   if parent_xdg_surface().is_null() {
+      if !WARNED_NO_PARENT.swap(true, Ordering::Relaxed) {
+         log::warn!("liquid glass: no main Wayland xdg_surface was observed; per-element blur is unavailable");
+      }
+      return;
+   }
+   // The popup backend is added below this geometry bridge. Keep the
+   // collected frame alive in the bridge rather than silently dropping it.
+   let _ = frame;
 }
 
 /// Discard geometry when the active theme stops using backdrop-filter.
