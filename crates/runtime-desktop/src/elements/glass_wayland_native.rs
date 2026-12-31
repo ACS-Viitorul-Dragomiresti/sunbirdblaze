@@ -1315,7 +1315,7 @@ impl State {
          })
       {
          let old = std::mem::take(&mut self.popups);
-         for popup in old {
+         for popup in old.into_iter().rev() {
             self.destroy_popup(popup);
          }
          for panel in panels.iter().copied() {
