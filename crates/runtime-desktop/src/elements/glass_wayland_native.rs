@@ -397,7 +397,6 @@ struct State {
    blur_is_kde: bool,
    popups: Vec<Box<Popup>>,
    retired_buffers: Vec<Box<Buffer>>,
-   compositor_version: u32,
 }
 
 thread_local! {
@@ -567,7 +566,6 @@ impl State {
          blur_is_kde: false,
          popups: Vec::new(),
          retired_buffers: Vec::new(),
-         compositor_version: 0,
       })
    }
 
@@ -579,7 +577,6 @@ impl State {
             let version = GLOBAL_COMPOSITOR_VERSION.load(Ordering::Acquire).min(4);
             if version >= 3 {
                self.compositor = unsafe { bind(self.api, self.registry, name, self.api.compositor, version) };
-               self.compositor_version = version;
             } else if !REPORTED_NO_BLUR.swap(true, Ordering::Relaxed) {
                log::warn!("liquid glass: Wayland compositor is too old for buffer scaling");
             }
@@ -621,12 +618,8 @@ impl State {
             self.blur_is_kde = true;
          }
       }
-      if self.blur_manager.is_null()
-         && !REPORTED_NO_BLUR.swap(true, Ordering::Relaxed)
-         && (GLOBAL_EXT_MANAGER.load(Ordering::Acquire) != 0
-            || GLOBAL_KDE_MANAGER.load(Ordering::Acquire) != 0)
-      {
-         log::warn!("liquid glass: KWin announced a blur manager but binding failed");
+      if self.blur_manager.is_null() && !REPORTED_NO_BLUR.swap(true, Ordering::Relaxed) {
+         log::warn!("liquid glass: no KWin background-blur protocol is available; keeping the native panel fill visible");
       }
    }
 
@@ -779,6 +772,10 @@ impl State {
                );
             }
             popup.blur_is_kde = self.blur_is_kde;
+         }
+         if popup.blur_object.is_null() {
+            self.destroy_popup(popup);
+            return None;
          }
 
          // Destroy the positioner after get_popup; the server copied its data.
@@ -1013,6 +1010,7 @@ impl State {
                self.destroy_request(popup.blur_object, EXT_EFFECT_DESTROY);
             }
          }
+         self.destroy_request(popup.positioner, XDG_POSITIONER_DESTROY);
          self.destroy_request(popup.popup, XDG_POPUP_DESTROY);
          self.destroy_request(popup.xdg_surface, XDG_SURFACE_DESTROY);
          self.destroy_request(popup.surface, SURFACE_DESTROY);
@@ -1062,7 +1060,8 @@ impl State {
 }
 
 fn same_panel_rect(a: Panel, b: Panel) -> bool {
-   (a.bounds.x - b.bounds.x).abs() < 0.5
+   a.window == b.window
+      && (a.bounds.x - b.bounds.x).abs() < 0.5
       && (a.bounds.y - b.bounds.y).abs() < 0.5
       && (a.bounds.width - b.bounds.width).abs() < 0.5
       && (a.bounds.height - b.bounds.height).abs() < 0.5
