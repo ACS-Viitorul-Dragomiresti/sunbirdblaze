@@ -45,6 +45,7 @@ type GetVersionFn = unsafe extern "C" fn(*mut c_void) -> u32;
 type AddListenerFn = unsafe extern "C" fn(*mut c_void, *const c_void, *mut c_void) -> c_int;
 type DispatchPendingFn = unsafe extern "C" fn(*mut c_void, *mut c_void) -> c_int;
 type FlushFn = unsafe extern "C" fn(*mut c_void) -> c_int;
+type RoundtripQueueFn = unsafe extern "C" fn(*mut c_void, *mut c_void) -> c_int;
 type GetDisplayFn = unsafe extern "C" fn(*mut c_void) -> *mut c_void;
 
 struct Api {
@@ -56,10 +57,9 @@ struct Api {
    add_listener: AddListenerFn,
    dispatch_pending: DispatchPendingFn,
    flush: FlushFn,
+   roundtrip_queue: RoundtripQueueFn,
    get_display: GetDisplayFn,
    marshal: MarshalFn,
-   destroy_proxy: unsafe extern "C" fn(*mut c_void),
-   display: *const Interface,
    registry: *const Interface,
    compositor: *const Interface,
    surface: *const Interface,
@@ -134,9 +134,9 @@ const KDE_MANAGER_NAME: &CStr = c"org_kde_kwin_blur_manager";
 const COMPOSITOR_NAME: &CStr = c"wl_compositor";
 const SHM_NAME: &CStr = c"wl_shm";
 const XDG_WM_BASE_NAME: &CStr = c"xdg_wm_base";
-const EXT_CAN_BLUR: u32 = 1;
 
 static GLOBAL_COMPOSITOR: AtomicU32 = AtomicU32::new(0);
+static GLOBAL_COMPOSITOR_VERSION: AtomicU32 = AtomicU32::new(0);
 static GLOBAL_SHM: AtomicU32 = AtomicU32::new(0);
 static GLOBAL_XDG_WM_BASE: AtomicU32 = AtomicU32::new(0);
 static GLOBAL_EXT_MANAGER: AtomicU32 = AtomicU32::new(0);
@@ -369,6 +369,7 @@ struct State {
    blur_manager: *mut c_void,
    blur_is_kde: bool,
    popups: Vec<Box<Popup>>,
+   retired_buffers: Vec<Box<Buffer>>,
 }
 
 thread_local! {
@@ -399,11 +400,12 @@ unsafe extern "C" fn registry_global(
    _registry: *mut c_void,
    name: u32,
    interface: *const c_char,
-   _version: u32,
+   version: u32,
 ) {
    if interface.is_null() { return; }
    let interface = unsafe { CStr::from_ptr(interface) };
    let slot = if interface == COMPOSITOR_NAME {
+      GLOBAL_COMPOSITOR_VERSION.store(version, Ordering::Release);
       &GLOBAL_COMPOSITOR
    } else if interface == SHM_NAME {
       &GLOBAL_SHM
@@ -539,7 +541,8 @@ impl State {
       if self.compositor.is_null() {
          let name = GLOBAL_COMPOSITOR.load(Ordering::Acquire);
          if name != 0 {
-            self.compositor = unsafe { bind(self.api, self.registry, name, self.api.compositor, 1) };
+            let version = GLOBAL_COMPOSITOR_VERSION.load(Ordering::Acquire).min(4).max(3);
+            self.compositor = unsafe { bind(self.api, self.registry, name, self.api.compositor, version) };
          }
       }
       if self.shm.is_null() {
@@ -588,7 +591,10 @@ impl State {
    }
 
    fn ready(&self) -> bool {
-      !self.compositor.is_null() && !self.shm.is_null() && !self.wm_base.is_null()
+      !self.compositor.is_null()
+         && !self.shm.is_null()
+         && !self.wm_base.is_null()
+         && !self.blur_manager.is_null()
    }
 
    unsafe fn request(
@@ -644,7 +650,7 @@ impl State {
          self.request(popup.positioner, XDG_POSITIONER_SET_ANCHOR_RECT, ptr::null(), &mut anchor_args);
          let mut anchor = [5_u64]; // top-left
          self.request(popup.positioner, XDG_POSITIONER_SET_ANCHOR, ptr::null(), &mut anchor);
-         let mut gravity = [8_u64]; // extend down and right from the anchor
+         let mut gravity = [5_u64]; // extend down and right from the anchor
          self.request(popup.positioner, XDG_POSITIONER_SET_GRAVITY, ptr::null(), &mut gravity);
          let mut constraints = [0_u64];
          self.request(popup.positioner, XDG_POSITIONER_SET_CONSTRAINT_ADJUSTMENT, ptr::null(), &mut constraints);
@@ -830,16 +836,28 @@ impl State {
       true
    }
 
-   fn retire_buffer(&self, buffer: Box<Buffer>) {
-      unsafe { 
-         if !buffer.proxy.is_null() {
-            let mut args = [0_u64];
-            marshal(self.api, buffer.proxy, BUFFER_DESTROY, ptr::null(), MARSHAL_DESTROY, &mut args);
-         }
-         if !buffer.data.is_null() {
-            libc::munmap(buffer.data.cast(), buffer.len);
+   fn retire_buffer(&mut self, buffer: Box<Buffer>) {
+      self.retired_buffers.push(buffer);
+   }
+
+   fn collect_retired_buffers(&mut self) {
+      let mut pending = Vec::new();
+      for buffer in self.retired_buffers.drain(..) {
+         if buffer.released {
+            unsafe {
+               if !buffer.proxy.is_null() {
+                  let mut args = [0_u64];
+                  marshal(self.api, buffer.proxy, BUFFER_DESTROY, ptr::null(), MARSHAL_DESTROY, &mut args);
+               }
+               if !buffer.data.is_null() {
+                  libc::munmap(buffer.data.cast(), buffer.len);
+               }
+            }
+         } else {
+            pending.push(buffer);
          }
       }
+      self.retired_buffers = pending;
    }
 
    fn set_blur_region(&self, popup: &Popup, panel: Panel, holes: &[Rect]) {
@@ -855,10 +873,10 @@ impl State {
       let radii = panel.radii.map(|radius| radius / popup.scale);
       for y in 0..height {
          let yy = y as f32 + 0.5;
-         let top_left = corner_inset(radii[0], yy, true);
-         let bottom_left = corner_inset(radii[3], height as f32 - yy, true);
-         let top_right = corner_inset(radii[1], yy, true);
-         let bottom_right = corner_inset(radii[2], height as f32 - yy, true);
+         let top_left = corner_inset(radii[0], yy);
+         let bottom_left = corner_inset(radii[3], height as f32 - yy);
+         let top_right = corner_inset(radii[1], yy);
+         let bottom_right = corner_inset(radii[2], height as f32 - yy);
          let left = top_left.max(bottom_left).ceil() as i32;
          let right = (width as f32 - top_right.max(bottom_right)).floor() as i32;
          if right > left {
@@ -926,7 +944,9 @@ impl State {
       unsafe {
          let mut attach = [buffer.proxy as u64, 0, 0];
          self.request(popup.surface, SURFACE_ATTACH, ptr::null(), &mut attach);
-         let mut damage = [0_u64, 0, buffer.width as u64, buffer.height as u64];
+         let logical_width = (buffer.width as f32 / popup.scale).ceil() as u64;
+          let logical_height = (buffer.height as f32 / popup.scale).ceil() as u64;
+          let mut damage = [0_u64, 0, logical_width, logical_height];
          self.request(popup.surface, SURFACE_DAMAGE, ptr::null(), &mut damage);
          let mut commit = [0_u64];
          self.request(popup.surface, SURFACE_COMMIT, ptr::null(), &mut commit);
@@ -962,7 +982,10 @@ impl State {
 
    fn present(&mut self, frame: Frame) {
       self.bind_globals();
-      if !self.ready() { return; }
+      self.collect_retired_buffers();
+      if !self.ready() {
+         return;
+      }
 
       let panels = frame.panels.iter().take(6).copied().collect::<Vec<_>>();
       if panels.len() != self.popups.len()
@@ -994,8 +1017,7 @@ fn same_panel_rect(a: Panel, b: Panel) -> bool {
       && (a.bounds.height - b.bounds.height).abs() < 0.5
 }
 
-fn corner_inset(radius: f32, from_edge: f32, top: bool) -> f32 {
-   let _ = top;
+fn corner_inset(radius: f32, from_edge: f32) -> f32 {
    if radius <= 0.0 || from_edge >= radius {
       return 0.0;
    }
@@ -1039,7 +1061,7 @@ fn hsl_to_rgb(h: f32, s: f32, l: f32) -> [f32; 3] {
 fn draw_material(buffer: &mut Buffer, panel: Panel, origin_x: i32, origin_y: i32, scale: f32, holes: &[Rect]) {
    let width = buffer.width as usize;
    let height = buffer.height as usize;
-   if width.checked_mul(height).is_none_or(|len| len * 4 > buffer.len) { return; }
+   if width.checked_mul(height).is_none_or(|len| len.saturating_mul(4) > buffer.len) { return; }
    let base = hsl_to_rgb(panel.tint[0], panel.tint[1], panel.tint[2]);
    let alpha = panel.tint[3].clamp(0.04, 0.55);
    let radii = panel.radii.map(|r| r / scale);
