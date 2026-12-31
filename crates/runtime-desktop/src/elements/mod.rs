@@ -93,6 +93,8 @@ pub mod lens;
 #[cfg(x86_desktop)]
 mod gray;
 mod paint;
+#[cfg(target_os = "linux")]
+mod glass_wayland;
 mod path;
 mod region;
 #[cfg(all(windows, x86_desktop))]
@@ -521,6 +523,11 @@ fn measure_composer() -> bool {
 /// it.
 fn hooks(sheet: Option<&Sheet>) -> [(&'static Hook, bool); 7] {
    let ending = |target| sheet.is_some_and(|sheet| sheet.index.any_ending_in(target));
+   let glass = sheet.is_some_and(|sheet| {
+      sheet.rules.iter().any(|rule| rule.props.iter().any(|prop| matches!(prop, Prop::BackdropBlur(_))))
+   });
+   #[cfg(target_os = "linux")]
+   glass_wayland::set_active(glass);
    let [glyph, picture, svg, quad] = &paint::HOOKS;
    let lens = lensing();
    let row = padding();
