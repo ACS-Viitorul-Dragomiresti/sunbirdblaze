@@ -56,6 +56,7 @@ impl Rect {
 pub struct Panel {
    pub window: usize,
    /// Paint order of the panel background; later child elements stay sharp.
+   pub order: u64,
    pub bounds: Rect,
    /// GPUI order: top-left, top-right, bottom-right, bottom-left.
    pub radii: [f32; 4],
@@ -309,6 +310,7 @@ mod tests {
    fn cutouts_merge_text_cells_and_ignore_other_windows() {
       let panel = Panel {
          window: 10,
+         order: 2,
          bounds: Rect { x: 10.0, y: 10.0, width: 200.0, height: 100.0 },
          radii: [18.0; 4],
          blur_radius: 18.0,
@@ -324,6 +326,7 @@ mod tests {
             (10, 1, Rect { x: 40.0, y: 30.0, width: 8.0, height: 12.0 }),
             (10, 7, Rect { x: 250.0, y: 30.0, width: 8.0, height: 12.0 }),
          ],
+         ..Frame::default()
       };
       let cutouts = cutouts(&frame, panel);
       assert_eq!(cutouts.len(), 1);
