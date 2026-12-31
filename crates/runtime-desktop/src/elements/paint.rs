@@ -419,8 +419,9 @@ fn put(quad: &mut Quad, prop: &Prop) {
    let shape = quad.shape;
    match prop {
       Prop::Background(color) => quad.set(shape.solid(), color_to_hsla(*color, None)),
-      // BackdropBlur is consumed by the renderer prepass, not by PaintQuad's color fields.
-      Prop::BackdropBlur(_) => {},
+      // Backdrop blur is not a PaintQuad color property; the GPU surface pass
+      // must consume it before ordinary quad painting. Until that exists, we
+      // deliberately do not pretend this changes the pixels.
       Prop::BorderColor(color) => quad.set(shape.border_color, color_to_hsla(*color, None)),
       Prop::Edge(Edges::BorderWidth | Edges::Radius, side, len) => {
          let at = if matches!(prop, Prop::Edge(Edges::Radius, ..)) {
