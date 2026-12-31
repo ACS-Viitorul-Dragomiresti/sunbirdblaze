@@ -710,6 +710,9 @@ pub mod linux {
             (!class.is_null()).then(|| CStr::from_ptr(class))
          }
       });
+      if class.is_some_and(|class| class == c"xdg_surface") {
+         crate::elements::glass_wayland::note_xdg_surface(proxy);
+      }
       let dispatcher = match class {
          Some(class)
             if class == c"wl_keyboard"
