@@ -342,7 +342,10 @@ struct Popup {
    blur_object: *mut c_void,
    blur_is_kde: bool,
    requested: Panel,
+   /// Parent scene pixels per Wayland logical pixel.
    scale: f32,
+   /// Integer buffer scale used by wl_surface.set_buffer_scale.
+   buffer_scale: f32,
    actual_x: i32,
    actual_y: i32,
    actual_width: i32,
@@ -366,6 +369,7 @@ impl Popup {
          blur_is_kde: false,
          requested: panel,
          scale,
+         buffer_scale: scale.round().clamp(1.0, 4.0),
          actual_x: (panel.bounds.x / scale).round() as i32,
          actual_y: (panel.bounds.y / scale).round() as i32,
          actual_width: (panel.bounds.width / scale).round() as i32,
@@ -393,6 +397,7 @@ struct State {
    blur_is_kde: bool,
    popups: Vec<Box<Popup>>,
    retired_buffers: Vec<Box<Buffer>>,
+   compositor_version: u32,
 }
 
 thread_local! {
@@ -562,6 +567,7 @@ impl State {
          blur_is_kde: false,
          popups: Vec::new(),
          retired_buffers: Vec::new(),
+         compositor_version: 0,
       })
    }
 
@@ -570,8 +576,13 @@ impl State {
       if self.compositor.is_null() {
          let name = GLOBAL_COMPOSITOR.load(Ordering::Acquire);
          if name != 0 {
-            let version = GLOBAL_COMPOSITOR_VERSION.load(Ordering::Acquire).min(4).max(3);
-            self.compositor = unsafe { bind(self.api, self.registry, name, self.api.compositor, version) };
+            let version = GLOBAL_COMPOSITOR_VERSION.load(Ordering::Acquire).min(4);
+            if version >= 3 {
+               self.compositor = unsafe { bind(self.api, self.registry, name, self.api.compositor, version) };
+               self.compositor_version = version;
+            } else if !REPORTED_NO_BLUR.swap(true, Ordering::Relaxed) {
+               log::warn!("liquid glass: Wayland compositor is too old for buffer scaling");
+            }
          }
       }
       if self.shm.is_null() {
@@ -693,7 +704,7 @@ impl State {
          );
          if popup.surface.is_null() { return None; }
 
-         let mut scale_args = [scale.round().clamp(1.0, 4.0) as u64];
+         let mut scale_args = [popup.buffer_scale as u64];
          self.request(popup.surface, SURFACE_SET_BUFFER_SCALE, ptr::null(), &mut scale_args);
          let mut opaque_args = [0_u64];
          self.request(popup.surface, SURFACE_SET_OPAQUE_REGION, ptr::null(), &mut opaque_args);
@@ -781,9 +792,9 @@ impl State {
       Some(popup)
    }
 
-   fn ensure_buffer(&self, popup: &mut Popup) -> bool {
-      let width = (popup.actual_width.max(1) as f32 * popup.scale).ceil() as u32;
-      let height = (popup.actual_height.max(1) as f32 * popup.scale).ceil() as u32;
+   fn ensure_buffer(&mut self, popup: &mut Popup) -> bool {
+      let width = (popup.actual_width.max(1) as f32 * popup.buffer_scale).ceil() as u32;
+      let height = (popup.actual_height.max(1) as f32 * popup.buffer_scale).ceil() as u32;
       if popup.buffer.as_ref().is_some_and(|buf| buf.width == width && buf.height == height) {
          return true;
       }
@@ -970,7 +981,7 @@ impl State {
          ^ panel.tint.iter().fold(0_u64, |h, value| h.rotate_left(7) ^ u64::from(value.to_bits()));
       if popup.material_hash == material_hash { return; }
 
-      draw_material(buffer, panel, popup.actual_x, popup.actual_y, popup.scale, &holes);
+      draw_material(buffer, panel, popup.actual_x, popup.actual_y, popup.scale, popup.buffer_scale, &holes);
       buffer.released = false;
       unsafe {
          let mut attach = [buffer.proxy as u64, 0, 0];
@@ -1089,15 +1100,15 @@ fn hsl_to_rgb(h: f32, s: f32, l: f32) -> [f32; 3] {
    [r + m, g + m, b + m]
 }
 
-fn draw_material(buffer: &mut Buffer, panel: Panel, origin_x: i32, origin_y: i32, scale: f32, holes: &[Rect]) {
+fn draw_material(buffer: &mut Buffer, panel: Panel, origin_x: i32, origin_y: i32, scale: f32, buffer_scale: f32, holes: &[Rect]) {
    let width = buffer.width as usize;
    let height = buffer.height as usize;
    if width.checked_mul(height).is_none_or(|len| len.saturating_mul(4) > buffer.len) { return; }
    let base = hsl_to_rgb(panel.tint[0], panel.tint[1], panel.tint[2]);
    let alpha = panel.tint[3].clamp(0.04, 0.55);
    let radii = panel.radii.map(|r| r / scale);
-   let logical_width = width as f32 / scale;
-   let logical_height = height as f32 / scale;
+   let logical_width = width as f32 / buffer_scale;
+   let logical_height = height as f32 / buffer_scale;
    let local_holes = holes.iter().map(|rect| Rect {
       x: rect.x / scale - origin_x as f32,
       y: rect.y / scale - origin_y as f32,
@@ -1106,9 +1117,9 @@ fn draw_material(buffer: &mut Buffer, panel: Panel, origin_x: i32, origin_y: i32
    }).collect::<Vec<_>>();
    let pixels = unsafe { std::slice::from_raw_parts_mut(buffer.data.cast::<u32>(), width * height) };
    for py in 0..height {
-      let y = (py as f32 + 0.5) / scale;
+      let y = (py as f32 + 0.5) / buffer_scale;
       for px in 0..width {
-         let x = (px as f32 + 0.5) / scale;
+         let x = (px as f32 + 0.5) / buffer_scale;
          let index = py * width + px;
          if inside_rounded_rect(x, y, logical_width, logical_height, radii)
             && !local_holes.iter().any(|hole| x >= hole.x && y >= hole.y && x < hole.right() && y < hole.bottom())
