@@ -403,15 +403,14 @@ unsafe fn bind(
       u64::from(version),
       0,
    ];
-   // This parameter is the registry proxy version; the new object's version
-   // is carried separately in the third wire argument above.
-   let registry_version = unsafe { (api.get_version)(registry) };
+   // This is the protocol version assigned to the newly bound proxy;
+   // the registry proxy's own version does not control the new object's API.
    unsafe {
       (api.marshal)(
          registry,
          REGISTRY_BIND,
          interface,
-         registry_version,
+         version,
          0,
          args.as_mut_ptr(),
       )
