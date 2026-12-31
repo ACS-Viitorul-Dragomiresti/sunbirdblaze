@@ -438,6 +438,7 @@ pub(crate) const fn accepts(target: Target, block: Block, prop: &Prop) -> bool {
    use Prop::{
       AxisGap,
       Background,
+      BackdropBlur,
       BackgroundTint,
       BorderColor,
       Content,
