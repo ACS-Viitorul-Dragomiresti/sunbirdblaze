@@ -209,7 +209,7 @@ fn iface(
    }))
 }
 
-fn protocol() -> &'static Protocol {
+fn protocol(api: &Api) -> &'static Protocol {
    static PROTOCOL: OnceLock<Protocol> = OnceLock::new();
    PROTOCOL.get_or_init(|| {
       let xdg_positioner = iface(c"xdg_positioner", 6, vec![
@@ -224,6 +224,11 @@ fn protocol() -> &'static Protocol {
          msg(c"set_parent_size", c"ii", vec![]),
          msg(c"set_parent_configure", c"u", vec![]),
       ], vec![]);
+
+      // xdg_surface and xdg_popup refer to each other in their interface
+      // metadata. Allocate the surface interface first, then fill it after
+      // the popup interface exists.
+      let xdg_surface = iface(c"xdg_surface", 6, vec![], vec![]);
       let xdg_popup = iface(c"xdg_popup", 6, vec![
          msg(c"destroy", c"", vec![]),
          msg(c"grab", c"ou", vec![ptr::null()]),
@@ -233,35 +238,38 @@ fn protocol() -> &'static Protocol {
          msg(c"popup_done", c"", vec![]),
          msg(c"repositioned", c"u", vec![]),
       ]);
-      let xdg_surface = iface(c"xdg_surface", 6, vec![
-         msg(c"destroy", c"", vec![]),
-         msg(c"get_toplevel", c"n", vec![ptr::null()]),
-         msg(c"get_popup", c"n?oo", vec![xdg_popup, ptr::null(), xdg_positioner]),
-         msg(c"set_window_geometry", c"iiii", vec![]),
-         msg(c"ack_configure", c"u", vec![]),
-      ], vec![msg(c"configure", c"u", vec![])]);
+      unsafe {
+         set_iface(xdg_surface, vec![
+            msg(c"destroy", c"", vec![]),
+            msg(c"get_toplevel", c"n", vec![ptr::null()]),
+            msg(c"get_popup", c"n?oo", vec![xdg_popup, xdg_surface, xdg_positioner]),
+            msg(c"set_window_geometry", c"iiii", vec![]),
+            msg(c"ack_configure", c"u", vec![]),
+         ], vec![msg(c"configure", c"u", vec![])]);
+      }
+
       let xdg_wm_base = iface(c"xdg_wm_base", 6, vec![
          msg(c"destroy", c"", vec![]),
          msg(c"create_positioner", c"n", vec![xdg_positioner]),
-         msg(c"get_xdg_surface", c"no", vec![xdg_surface, ptr::null()]),
+         msg(c"get_xdg_surface", c"no", vec![xdg_surface, api.surface]),
          msg(c"pong", c"u", vec![]),
       ], vec![msg(c"ping", c"u", vec![])]);
       let ext_effect = iface(c"ext_background_effect_surface_v1", 1, vec![
          msg(c"destroy", c"", vec![]),
-         msg(c"set_blur_region", c"?o", vec![ptr::null()]),
+         msg(c"set_blur_region", c"?o", vec![api.region]),
       ], vec![]);
       let ext_manager = iface(EXT_MANAGER_NAME, 1, vec![
          msg(c"destroy", c"", vec![]),
-         msg(c"get_background_effect", c"no", vec![ext_effect, ptr::null()]),
+         msg(c"get_background_effect", c"no", vec![ext_effect, api.surface]),
       ], vec![msg(c"capabilities", c"u", vec![])]);
       let kde_blur = iface(c"org_kde_kwin_blur", 1, vec![
          msg(c"commit", c"", vec![]),
-         msg(c"set_region", c"?o", vec![ptr::null()]),
+         msg(c"set_region", c"?o", vec![api.region]),
          msg(c"release", c"", vec![]),
       ], vec![]);
       let kde_manager = iface(KDE_MANAGER_NAME, 1, vec![
-         msg(c"create", c"no", vec![kde_blur, ptr::null()]),
-         msg(c"unset", c"o", vec![ptr::null()]),
+         msg(c"create", c"no", vec![kde_blur, api.surface]),
+         msg(c"unset", c"o", vec![api.surface]),
       ], vec![]);
       Protocol {
          xdg_wm_base,
@@ -276,6 +284,21 @@ fn protocol() -> &'static Protocol {
    })
 }
 
+unsafe fn set_iface(
+   interface: *const Interface,
+   methods: Vec<Message>,
+   events: Vec<Message>,
+) {
+   let methods: &'static mut [Message] = methods.leak();
+   let events: &'static mut [Message] = events.leak();
+   // SAFETY: this placeholder is leaked during OnceLock initialization and
+   // is not visible to any libwayland request until after these fields fill.
+   let interface = unsafe { &mut *(interface as *mut Interface) };
+   interface.method_count = c_int::try_from(methods.len()).unwrap_or(0);
+   interface.methods = methods.as_ptr();
+   interface.event_count = c_int::try_from(events.len()).unwrap_or(0);
+   interface.events = if events.is_empty() { ptr::null() } else { events.as_ptr() };
+}
 unsafe fn marshal(
    api: &Api,
    proxy: *mut c_void,
@@ -523,7 +546,7 @@ impl State {
       };
       Some(Self {
          api,
-         protocol: protocol(),
+         protocol: protocol(api),
          display,
          queue,
          registry,
