@@ -167,6 +167,7 @@ let
       }
       ''
         install -Dm644 target/${arch}-unknown-linux-gnu/release/libphoenix.so $out/libphoenix-linux-${arch}.so
+        printf '%s\\n' "$SUNBIRD_VERSION" > $out/version
       '';
 
   appleLoader =
