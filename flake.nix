@@ -47,8 +47,7 @@
             }
           ))
           {
-            x86_64-linux = nixpkgs.lib.genAttrs [ "site" "site-prerelease" "site-local" ] (
-              name:
+            x86_64-linux =
               let
                 pkgsFor = forAllSystems (
                   system:
@@ -60,19 +59,26 @@
                     };
                   }
                 );
+                makeRelease =
+                  prerelease: local:
+                  import ./nix/release.nix {
+                    pkgs = pkgsFor.x86_64-linux;
+                    inherit pkgsFor crane;
+                    fenix = fenix.packages;
+                    commit = {
+                      inherit (self) lastModified lastModifiedDate;
+                      rev = self.rev or self.dirtyRev;
+                    };
+                    inherit prerelease local;
+                  };
+                localRelease = makeRelease false true;
               in
-              import ./nix/release.nix {
-                pkgs = pkgsFor.x86_64-linux;
-                inherit pkgsFor crane;
-                fenix = fenix.packages;
-                commit = {
-                  inherit (self) lastModified lastModifiedDate;
-                  rev = self.rev or self.dirtyRev;
-                };
-                prerelease = name == "site-prerelease";
-                local = name == "site-local";
+              {
+                site = makeRelease false false;
+                site-prerelease = makeRelease true false;
+                site-local = localRelease;
+                linux-loader = localRelease.passthru.parts.linux-x86_64;
               }
-            );
           };
 
       devShells = forAllSystems (
