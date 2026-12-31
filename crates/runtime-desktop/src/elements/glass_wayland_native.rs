@@ -144,6 +144,15 @@ static GLOBAL_KDE_MANAGER: AtomicU32 = AtomicU32::new(0);
 static REPORTED_NO_BLUR: AtomicBool = AtomicBool::new(false);
 static EXT_CAN_BLUR_NOW: AtomicBool = AtomicBool::new(false);
 
+/// Resolves a libwayland symbol to its declared C ABI type.
+///
+/// # Safety
+/// `found` must point to a function with the exact signature `F`.
+unsafe fn function<F: Copy>(found: *mut c_void) -> F {
+   // SAFETY: guaranteed by the caller's symbol/signature pairing.
+   unsafe { std::mem::transmute_copy::<*mut c_void, F>(&found) }
+}
+
 fn api() -> Option<&'static Api> {
    static API: OnceLock<Option<Api>> = OnceLock::new();
    API.get_or_init(|| unsafe {
@@ -155,22 +164,18 @@ fn api() -> Option<&'static Api> {
          let found = libc::dlsym(library, name.as_ptr());
          (!found.is_null()).then_some(found)
       };
-      let as_fn = |found: *mut c_void| {
-         std::mem::transmute_copy::<*mut c_void, _>(&found)
-      };
       Some(Api {
-         create_queue: as_fn(symbol(c"wl_display_create_queue")?),
-         create_wrapper: as_fn(symbol(c"wl_proxy_create_wrapper")?),
-         destroy_wrapper: as_fn(symbol(c"wl_proxy_wrapper_destroy")?),
-         set_queue: as_fn(symbol(c"wl_proxy_set_queue")?),
-         get_version: as_fn(symbol(c"wl_proxy_get_version")?),
-         add_listener: as_fn(symbol(c"wl_proxy_add_listener")?),
-         dispatch_pending: as_fn(symbol(c"wl_display_dispatch_queue_pending")?),
-         flush: as_fn(symbol(c"wl_display_flush")?),
-         get_display: as_fn(symbol(c"wl_proxy_get_display")?),
-         marshal: as_fn(symbol(c"wl_proxy_marshal_array_flags")?),
-         destroy_proxy: as_fn(symbol(c"wl_proxy_destroy")?),
-         display: symbol(c"wl_display_interface")?.cast(),
+         create_queue: function::<CreateQueueFn>(symbol(c"wl_display_create_queue")?),
+         create_wrapper: function::<CreateWrapperFn>(symbol(c"wl_proxy_create_wrapper")?),
+         destroy_wrapper: function::<DestroyWrapperFn>(symbol(c"wl_proxy_wrapper_destroy")?),
+         set_queue: function::<SetQueueFn>(symbol(c"wl_proxy_set_queue")?),
+         get_version: function::<GetVersionFn>(symbol(c"wl_proxy_get_version")?),
+         add_listener: function::<AddListenerFn>(symbol(c"wl_proxy_add_listener")?),
+         dispatch_pending: function::<DispatchPendingFn>(symbol(c"wl_display_dispatch_queue_pending")?),
+         flush: function::<FlushFn>(symbol(c"wl_display_flush")?),
+         get_display: function::<GetDisplayFn>(symbol(c"wl_proxy_get_display")?),
+         roundtrip_queue: function::<RoundtripQueueFn>(symbol(c"wl_display_roundtrip_queue")?),
+         marshal: function::<MarshalFn>(symbol(c"wl_proxy_marshal_array_flags")?),
          registry: symbol(c"wl_registry_interface")?.cast(),
          compositor: symbol(c"wl_compositor_interface")?.cast(),
          surface: symbol(c"wl_surface_interface")?.cast(),
@@ -1069,7 +1074,7 @@ impl State {
             let scale = if surface.is_null() {
                1.0
             } else {
-               crate::shortcuts::linux::surface_scale(surface).clamp(1.0, 4.0)
+               crate::shortcuts::linux::surface_scale(surface.addr()).clamp(1.0, 4.0)
             };
             if let Some(popup) = self.create_popup(panel, scale) {
                self.popups.push(popup);
