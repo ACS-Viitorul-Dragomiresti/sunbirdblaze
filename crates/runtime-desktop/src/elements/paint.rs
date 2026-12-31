@@ -72,8 +72,6 @@ pub static HOOKS: [Hook; 4] = [
 
 type Floats = [f32; 4];
 
-static WARNED_BACKDROP_BLUR: std::sync::Once = std::sync::Once::new();
-
 thread_local! {
    /// What a hooked call reads in place of Discord's own argument.
    static FLOATS: Cell<Floats> = const { Cell::new([0.0; 4]) };
@@ -160,7 +158,36 @@ unsafe fn paint_with<const KIND: usize>(
             }
          }
       }
-      // SAFETY: `Window`'s paint function's own arguments, decoded by `paints`.
+      #[cfg(target_os = "linux")]
+      if super::glass_wayland::active() {
+         if KIND == QUAD
+            && let Some(found) = FOUND.get()
+         {
+            let subject = found.paints.subject[QUAD];
+            if call.x[subject] != 0 {
+               // SAFETY: the live PaintQuad, whose layout was verified by the locator.
+               let quad = unsafe {
+                  Quad::read(call.x[subject] as *const u8, &found.paints.shape)
+               };
+               super::glass_wayland::capture_quad(call.x[0], quad.get(quad.shape.bounds));
+            }
+         } else if KIND == GLYPH {
+            super::glass_wayland::capture_glyph(
+               call.x[0],
+               call.float(0, 1),
+               call.float(1, 1),
+               call.float(2, 1),
+            );
+         } else if KIND == IMAGE || KIND == SVG {
+            let bounds = call.x[1] as *const Floats;
+            if !bounds.is_null() {
+               // SAFETY: image and SVG painters take a pointer to four bounds floats.
+               let bounds = unsafe { bounds.read_unaligned() };
+               super::glass_wayland::capture_image(call.x[0], bounds);
+            }
+         }
+      }
+      // SAFETY: Window's paint function's own arguments, decoded by paints.
       unsafe { repaint(KIND, &mut call.x) };
    });
    let out = pass(&call);
@@ -200,19 +227,46 @@ unsafe fn repaint(kind: usize, x: &mut [usize; INTS]) {
       let mut memo = memo.borrow_mut();
       let memo = &mut memo[kind];
       matched(memo, &sheet, sheet.generation, kind, stack);
-      let props = memo.rules.iter().flat_map(|&rule| sheet.rules[rule as usize].props.iter());
-      if memo.rules.is_empty() || x[subject] == 0 {
+      let props = memo.rules.iter().flat_map(|&rule| sheet.rules[rule as usize].props.iter()).collect::<Vec<_>>();
+      if props.is_empty() || x[subject] == 0 {
          return;
       }
       if kind == QUAD {
          // SAFETY: `paint_quad`'s `&PaintQuad`, of the shape `paints` read.
          let host = unsafe { Quad::read(x[subject] as *const u8, &found.paints.shape) };
          let mut quad = host;
-         for prop in props {
+         for prop in &props {
             restyle(&mut quad, &host, prop);
          }
-         x[subject] = QUAD_COPY.with(|cell| {
-            cell.set(quad.bytes);
+         #[cfg(target_os = "linux")]
+         if let Some(blur_radius) = props.iter().find_map(|prop| {
+            if let Prop::BackdropBlur(radius) = prop {
+               Some(*radius)
+            } else {
+               None
+            }
+         }) && quad.filled()
+         {
+            let glass_tint = props.iter().find_map(|prop| {
+               if let Prop::Background(color) = prop {
+                  Some(color_to_hsla(*color, None))
+               } else {
+                  None
+               }
+            }).unwrap_or([0.67, 0.20, 0.15, 0.15]);
+            super::glass_wayland::capture_panel(
+               window,
+               quad.get(quad.shape.bounds),
+               quad.get(quad.shape.corner_radii),
+               blur_radius,
+               glass_tint,
+            );
+            // The compositor popup paints the material above the parent
+            // surface; make the source fill transparent so foreground
+            // children remain visible through the popup's cut-outs.
+            quad.set(quad.shape.solid(), [0.0; 4]);
+         }
+         x[subject] = QUAD_COPY.with(|cell| {            cell.set(quad.bytes);
             cell.as_ptr() as usize
          });
          return;
@@ -419,9 +473,6 @@ fn put(quad: &mut Quad, prop: &Prop) {
    let shape = quad.shape;
    match prop {
       Prop::Background(color) => quad.set(shape.solid(), color_to_hsla(*color, None)),
-      // Backdrop blur is not a PaintQuad color property; the GPU surface pass
-      // must consume it before ordinary quad painting. Until that exists, we
-      // deliberately do not pretend this changes the pixels.
       Prop::BorderColor(color) => quad.set(shape.border_color, color_to_hsla(*color, None)),
       Prop::Edge(Edges::BorderWidth | Edges::Radius, side, len) => {
          let at = if matches!(prop, Prop::Edge(Edges::Radius, ..)) {
@@ -459,11 +510,7 @@ fn restyle(quad: &mut Quad, host: &Quad, prop: &Prop) {
          put(quad, prop);
       },
       Prop::Edge(Edges::Radius, ..) => put(quad, prop),
-      Prop::BackdropBlur(_) => WARNED_BACKDROP_BLUR.call_once(|| {
-         log::warn!(
-            "element rules: backdrop-filter was parsed, but per-element GPU capture is not              available in this build yet; the glass surface remains unblurred"
-         );
-      }),
+      Prop::BackdropBlur(_) => {},
       _ => {},
    }
 }
