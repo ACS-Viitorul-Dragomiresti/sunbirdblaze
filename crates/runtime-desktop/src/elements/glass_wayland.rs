@@ -76,6 +76,7 @@ thread_local! {
 }
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
+static OVERLAY_READY: AtomicBool = AtomicBool::new(false);
 static WARNED_NO_PARENT: AtomicBool = AtomicBool::new(false);
 static PARENT_XDG_SURFACE: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 static PARENT_WL_SURFACE: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
@@ -85,10 +86,16 @@ pub fn active() -> bool {
    ACTIVE.load(Ordering::Acquire)
 }
 
+/// True only after a KWin popup has a configured buffer and blur region.
+pub fn overlay_ready() -> bool {
+   OVERLAY_READY.load(Ordering::Acquire)
+}
+
 /// Called by the theme flush when the current sheet changes.
 pub fn set_active(active: bool) {
    ACTIVE.store(active, Ordering::Release);
    if !active {
+      OVERLAY_READY.store(false, Ordering::Release);
       clear_frame();
    }
 }
@@ -213,14 +220,17 @@ pub fn take_frame() -> Frame {
 pub fn present_frame() {
    let frame = take_frame();
    if !active() && frame.panels.is_empty() {
-      super::glass_wayland_native::present(frame);
+      OVERLAY_READY.store(false, Ordering::Release);
+      let _ = super::glass_wayland_native::present(frame);
       return;
    }
    if !parent_xdg_surface().is_null() {
       WARNED_NO_PARENT.store(false, Ordering::Release);
-      super::glass_wayland_native::present(frame);
+      let ready = super::glass_wayland_native::present(frame);
+      OVERLAY_READY.store(ready, Ordering::Release);
       return;
    }
+   OVERLAY_READY.store(false, Ordering::Release);
    if !WARNED_NO_PARENT.swap(true, Ordering::Relaxed) {
       log::warn!("liquid glass: no main Wayland xdg_surface was observed; per-element blur is unavailable");
    }
