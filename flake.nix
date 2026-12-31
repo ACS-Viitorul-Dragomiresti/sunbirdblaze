@@ -78,7 +78,7 @@
                 site-prerelease = makeRelease true false;
                 site-local = localRelease;
                 linux-loader = localRelease.passthru.parts.linux-x86_64;
-              }
+              };
           };
 
       devShells = forAllSystems (
