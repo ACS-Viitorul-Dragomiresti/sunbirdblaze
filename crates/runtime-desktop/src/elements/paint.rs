@@ -11,10 +11,14 @@
 #[cfg(all(x86_desktop, any(windows, target_os = "linux")))]
 pub mod voice_message;
 
-use std::cell::{
-   Cell,
-   LazyCell,
-   RefCell,
+use std::{
+   cell::{
+      Cell,
+      LazyCell,
+      RefCell,
+   },
+   collections::hash_map::DefaultHasher,
+   hash::{Hash, Hasher},
 };
 
 use phoenix_sigs::{
@@ -263,8 +267,20 @@ unsafe fn repaint(kind: usize, x: &mut [usize; INTS]) {
                   }
                })
                .unwrap_or([0.67, 0.20, 0.15, 0.15]);
+            let mut identity = DefaultHasher::new();
+            for &rule in &memo.rules {
+               let rule = &sheet.rules[rule as usize];
+               if rule
+                  .props
+                  .iter()
+                  .any(|prop| matches!(prop, Prop::BackdropBlur(_)))
+               {
+                  rule.selector.hash(&mut identity);
+               }
+            }
             super::glass_wayland::capture_panel(
                window,
+               identity.finish(),
                quad.get(quad.shape.bounds),
                quad.get(quad.shape.corner_radii),
                blur_radius,
