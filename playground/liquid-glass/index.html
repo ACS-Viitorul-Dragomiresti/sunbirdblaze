@@ -29,6 +29,11 @@
   --rim: .58;
   --sheen: .34;
   --shadow: .36;
+  --light-angle: 40deg;
+  --reflex-light: .30;
+  --reflex-dark: .60;
+  --lx: calc(cos(var(--light-angle)) * -1.414);
+  --ly: calc(sin(var(--light-angle)) * -1.414);
   --glass-fill: rgba(30, 30, 46, var(--tint));
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   background: var(--base);
@@ -161,6 +166,22 @@ button { color: inherit; }
     inset 1px 0 0 rgba(203,166,247,.10),
     inset 0 -1px 0 rgba(8,8,18,.40);
 }
+/* Translucence-inspired directional reflection stack; baseline shadows above remain the fallback. */
+@supports (width: calc(sin(1rad) * 1px)) {
+ .glass {
+  box-shadow:
+    0 24px 66px rgba(0,0,0,var(--shadow)),
+    0 5px 18px rgba(0,0,0,calc(var(--shadow) * .45)),
+    inset 0 0 0 1px color-mix(in srgb, white calc(var(--reflex-light) * 10%), transparent),
+    inset calc(1.8px * var(--lx)) calc(3px * var(--ly)) 0 -2px color-mix(in srgb, white calc(var(--reflex-light) * 90%), transparent),
+    inset calc(-2px * var(--lx)) calc(-2px * var(--ly)) 0 -2px color-mix(in srgb, white calc(var(--reflex-light) * 80%), transparent),
+    inset calc(-3px * var(--lx)) calc(-8px * var(--ly)) 1px -6px color-mix(in srgb, white calc(var(--reflex-light) * 60%), transparent),
+    inset calc(-.3px * var(--lx)) calc(-1px * var(--ly)) 4px 0 color-mix(in srgb, black calc(var(--reflex-dark) * 12%), transparent),
+    inset calc(-1.5px * var(--lx)) calc(2.5px * var(--ly)) 0 -2px color-mix(in srgb, black calc(var(--reflex-dark) * 20%), transparent),
+    inset 0 calc(3px * var(--ly)) 2px -2px color-mix(in srgb, black calc(var(--reflex-dark) * 20%), transparent),
+    inset calc(2px * var(--lx)) calc(-4.5px * var(--ly)) 1px -4px color-mix(in srgb, black calc(var(--reflex-dark) * 10%), transparent);
+ }
+}
 .glass:before {
  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:3;
  padding:1px;
@@ -193,7 +214,7 @@ button { color: inherit; }
 }
 .glass-toolbar b{color:#cba6f7;font-size:12px}
 .glass-card {
- top:182px;right:35px;width:286px;height:344px;
+ top:252px;left:45%;width:286px;height:344px;
 }
 .card-head{display:flex;align-items:center;justify-content:space-between;padding:18px 18px 13px;border-bottom:1px solid rgba(203,166,247,.13)}
 .card-head strong{font-size:12px;letter-spacing:.02em}.card-head span{font-size:10px;color:#cba6f7}
@@ -237,13 +258,13 @@ input[type=range]{width:100%;accent-color:#cba6f7;cursor:pointer;height:4px}
  .card-copy,.msg-text{color:#e2e5f4}
 }
 @media(max-width:1100px){.layout{grid-template-columns:1fr}.controls{position:relative;top:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px}.controls h2,.controls-intro,.toggle-row,.control-actions,.status,.disclaimer{grid-column:1/-1}}
-@media(max-width:720px){body{padding:14px}.stage{min-height:760px}.app{grid-template-columns:52px 150px minmax(0,1fr)}.servers .server{width:34px;height:34px}.channels{padding:16px 8px}.messages{padding:18px 13px 140px}.chat-head{padding:0 13px}.glass-card{right:12px;top:190px;width:250px}.glass-note{left:12px;width:190px}.glass-toolbar{top:12px}.controls{grid-template-columns:1fr}.controls>*{grid-column:1}}
+@media(max-width:720px){body{padding:14px}.stage{min-height:760px}.app{grid-template-columns:52px 150px minmax(0,1fr)}.servers .server{width:34px;height:34px}.channels{padding:16px 8px}.messages{padding:18px 13px 140px}.chat-head{padding:0 13px}.glass-card{left:auto;right:12px;top:190px;width:250px}.glass-note{left:12px;width:190px}.glass-toolbar{top:12px}.controls{grid-template-columns:1fr}.controls>*{grid-column:1}}
 </style>
 </head>
 <body>
 <main class="shell">
   <header class="header">
-    <div class="brand"><div class="brand-mark">S</div><div><h1>Silverglass <span style="color:#cba6f7">/</span> Mocha Glass Lab</h1><p>Browser material playground · visual prototype 01</p></div></div>
+    <div class="brand"><div class="brand-mark">S</div><div><h1>Silverglass <span style="color:#cba6f7">/</span> Mocha Glass Lab</h1><p>Browser material playground · visual prototype 02</p></div></div>
     <div class="header-actions"><span class="pill">CATPPUCCIN MOCHA</span><button class="action" id="copyCss">Copy CSS values</button></div>
   </header>
   <div class="layout">
@@ -299,6 +320,8 @@ input[type=range]{width:100%;accent-color:#cba6f7;cursor:pointer;height:4px}
       <div class="control"><div class="control-top"><label for="radius">Corner radius</label><span class="value" id="radiusValue">26 px</span></div><input id="radius" type="range" min="14" max="38" value="26" step="1"></div>
       <div class="control"><div class="control-top"><label for="rim">Meniscus / edge light</label><span class="value" id="rimValue">58%</span></div><input id="rim" type="range" min="0" max="100" value="58" step="1"></div>
       <div class="control"><div class="control-top"><label for="sheen">Specular sheen</label><span class="value" id="sheenValue">34%</span></div><input id="sheen" type="range" min="0" max="80" value="34" step="1"></div>
+      <div class="control"><div class="control-top"><label for="angle">Directional light angle</label><span class="value" id="angleValue">40°</span></div><input id="angle" type="range" min="0" max="360" value="40" step="5"></div>
+      <div class="control"><div class="control-top"><label for="reflex">Glass reflection depth</label><span class="value" id="reflexValue">30%</span></div><input id="reflex" type="range" min="0" max="80" value="30" step="1"></div>
       <div class="toggle-row"><label for="shadow">Glass depth / shadow</label><input class="toggle" id="shadow" type="checkbox" checked></div>
       <div class="toggle-row"><label for="move">Animate background</label><input class="toggle" id="move" type="checkbox"></div>
       <div class="control-actions"><button class="action" id="reset">Reset</button><button class="action" id="toggleOverlay">Hide labels</button></div>
@@ -306,7 +329,7 @@ input[type=range]{width:100%;accent-color:#cba6f7;cursor:pointer;height:4px}
       <p class="disclaimer">This is a CSS material playground. It validates browser blur, tint, edge and sheen choices. It does not exercise Sunbird's native GPUI/WGPU renderer or prove in-window blur works in Phoenix.</p>
     </aside>
   </div>
-  <footer class="footer"><span>Silverglass / Mocha Glass · Material playground 01</span><span>Base <code>#1e1e2e</code> · Accent <code>#cba6f7</code></span></footer>
+  <footer class="footer"><span>Silverglass / Mocha Glass · Material playground 02</span><span>Base <code>#1e1e2e</code> · Accent <code>#cba6f7</code></span></footer>
 </main>
 <script>
 const root=document.documentElement;
@@ -317,17 +340,20 @@ const controls={
  contrast:{unit:'%',var:'--contrast',format:v=>v+'%'},
  radius:{unit:' px',var:'--radius',format:v=>v+' px'},
  rim:{unit:'%',var:'--rim',format:v=>v+'%'},
- sheen:{unit:'%',var:'--sheen',format:v=>v+'%'}
+ sheen:{unit:'%',var:'--sheen',format:v=>v+'%'},
+ angle:{unit:'°',var:'--light-angle',format:v=>v+'°'},
+ reflex:{unit:'%',var:'--reflex-light',format:v=>v+'%'}
 };
 function setControl(id,value){
  const c=controls[id]; const el=document.getElementById(id); el.value=value;
- const n=Number(value); const css=id==='tint'||id==='rim'||id==='sheen'?(n/100).toFixed(2):c.format(n);
- root.style.setProperty(c.var,id==='tint'||id==='rim'||id==='sheen'?String(n/100):id==='blur'||id==='radius'?n+'px':css);
+ const n=Number(value); const css=id==='tint'||id==='rim'||id==='sheen'||id==='reflex'?(n/100).toFixed(2):c.format(n);
+ root.style.setProperty(c.var,id==='tint'||id==='rim'||id==='sheen'||id==='reflex'?String(n/100):id==='blur'||id==='radius'?n+'px':id==='angle'?n+'deg':css);
+ if(id==='reflex')root.style.setProperty('--reflex-dark',String(n/50));
  document.getElementById(id+'Value').textContent=c.format(n);
  if(id==='blur')document.getElementById('statBlur').textContent=n+' px';
  if(id==='tint')document.getElementById('statTint').textContent=n+'%';
 }
-const defaults={blur:18,tint:15,saturation:165,contrast:108,radius:26,rim:58,sheen:34};
+const defaults={blur:18,tint:15,saturation:165,contrast:108,radius:26,rim:58,sheen:34,angle:40,reflex:30};
 Object.keys(defaults).forEach(id=>{
  setControl(id,defaults[id]);
  document.getElementById(id).addEventListener('input',e=>setControl(id,e.target.value));
@@ -344,7 +370,7 @@ document.getElementById('reset').addEventListener('click',()=>{
  document.getElementById('shadow').checked=true;root.style.setProperty('--shadow','.36');
 });
 document.getElementById('copyCss').addEventListener('click',async()=>{
- const css=`backdrop-filter: blur(${document.getElementById('blur').value}px) saturate(${document.getElementById('saturation').value}%) contrast(${document.getElementById('contrast').value}%);\nbackground: rgba(30, 30, 46, ${Number(document.getElementById('tint').value)/100});\nborder-radius: ${document.getElementById('radius').value}px;`;
+ const css=`backdrop-filter: blur(${document.getElementById('blur').value}px) saturate(${document.getElementById('saturation').value}%) contrast(${document.getElementById('contrast').value}%);\nbackground: rgba(30, 30, 46, ${Number(document.getElementById('tint').value)/100});\nborder-radius: ${document.getElementById('radius').value}px;\n--light-angle: ${document.getElementById('angle').value}deg;\n--reflex-light: ${Number(document.getElementById('reflex').value)/100};`;
  try{await navigator.clipboard.writeText(css);document.getElementById('copyCss').textContent='Copied';setTimeout(()=>document.getElementById('copyCss').textContent='Copy CSS values',1200)}catch(e){prompt('Copy these CSS values:',css)}
 });
 const supported=CSS.supports('backdrop-filter','blur(1px)')||CSS.supports('-webkit-backdrop-filter','blur(1px)');
