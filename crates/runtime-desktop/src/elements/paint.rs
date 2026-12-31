@@ -18,7 +18,10 @@ use std::{
       RefCell,
    },
    collections::hash_map::DefaultHasher,
-   hash::{Hash, Hasher},
+   hash::{
+      Hash,
+      Hasher,
+   },
 };
 
 use phoenix_sigs::{
