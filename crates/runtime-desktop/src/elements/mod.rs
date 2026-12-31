@@ -95,6 +95,8 @@ mod gray;
 mod paint;
 #[cfg(target_os = "linux")]
 pub(crate) mod glass_wayland;
+#[cfg(target_os = "linux")]
+mod glass_wayland_native;
 mod path;
 mod region;
 #[cfg(all(windows, x86_desktop))]
@@ -543,9 +545,9 @@ fn hooks(sheet: Option<&Sheet>) -> [(&'static Hook, bool); 7] {
             || sheet.is_some_and(|sheet| paints_px(sheet) || (row && lays_out(sheet))),
       ),
       (&layout::SVG, ending(Target::Svg)),
-      (glyph, ending(Target::Text) || gradient::wanted()),
-      (picture, ending(Target::Image) || graying() || lens),
-      (svg, ending(Target::Icon)),
+      (glyph, ending(Target::Text) || gradient::wanted() || glass),
+      (picture, ending(Target::Image) || graying() || lens || glass),
+      (svg, ending(Target::Icon) || glass),
       // The server row turns its markers there.
       // Header icons and the message box measure their bounds here.
       (
