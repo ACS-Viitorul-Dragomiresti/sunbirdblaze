@@ -527,7 +527,7 @@ fn hooks(sheet: Option<&Sheet>) -> [(&'static Hook, bool); 7] {
    [
       (
          &layout::DIV,
-         sheet.is_some_and(lays_out) || inspecting() || crate::edits::clicking() || lens || row,
+         sheet.is_some_and(lays_out) || inspecting() || crate::edits::clicking() || lens || row || sheet.is_some_and(|sheet| sheet.rules.iter().any(|rule| rule.props.iter().any(|prop| matches!(prop, Prop::BackdropBlur(_))))),
       ),
       // The request also reads the rem size, which painted `px` follow.
       (
@@ -543,7 +543,7 @@ fn hooks(sheet: Option<&Sheet>) -> [(&'static Hook, bool); 7] {
       // Header icons and the message box measure their bounds here.
       (
          quad,
-         ending(Target::Box) || lens || row || measure_icons() || measure_composer() || voicing(),
+         ending(Target::Box) || lens || row || measure_icons() || measure_composer() || voicing() || sheet.is_some_and(|sheet| sheet.rules.iter().any(|rule| rule.props.iter().any(|prop| matches!(prop, Prop::BackdropBlur(_))))),
       ),
    ]
 }
