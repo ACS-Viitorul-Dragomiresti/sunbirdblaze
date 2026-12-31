@@ -729,7 +729,13 @@ impl State {
          let version = GLOBAL_XDG_WM_BASE_VERSION.load(Ordering::Acquire).min(6);
          if name != 0 && version != 0 {
             self.wm_base = unsafe {
-               bind(self.api, self.registry, name, self.protocol.xdg_wm_base, version)
+               bind(
+                  self.api,
+                  self.registry,
+                  name,
+                  self.protocol.xdg_wm_base,
+                  version,
+               )
             };
             if !self.wm_base.is_null() {
                self.wm_base_version = version;
@@ -838,9 +844,19 @@ impl State {
             &mut anchor_rect,
          );
          let mut anchor = [5_u64]; // top-left
-         self.request(positioner, XDG_POSITIONER_SET_ANCHOR, ptr::null(), &mut anchor);
+         self.request(
+            positioner,
+            XDG_POSITIONER_SET_ANCHOR,
+            ptr::null(),
+            &mut anchor,
+         );
          let mut gravity = [8_u64]; // bottom-right from the panel's top-left anchor
-         self.request(positioner, XDG_POSITIONER_SET_GRAVITY, ptr::null(), &mut gravity);
+         self.request(
+            positioner,
+            XDG_POSITIONER_SET_GRAVITY,
+            ptr::null(),
+            &mut gravity,
+         );
          let mut constraints = [0_u64];
          self.request(
             positioner,
@@ -1378,8 +1394,7 @@ impl State {
       let mut popups = std::mem::take(&mut self.popups);
       for popup in &mut popups {
          if let Some(panel) = panels.iter().copied().find(|panel| {
-            same_panel_identity(popup.requested, *panel)
-               && popup.requested.order == panel.order
+            same_panel_identity(popup.requested, *panel) && popup.requested.order == panel.order
          }) {
             self.update_popup(popup, panel, &frame);
          }
@@ -1392,8 +1407,7 @@ impl State {
       let mut ready_panels = Vec::with_capacity(panels.len());
       for panel in panels.iter().copied() {
          let Some(popup) = self.popups.iter().find(|popup| {
-            same_panel_identity(popup.requested, panel)
-               && popup.requested.order == panel.order
+            same_panel_identity(popup.requested, panel) && popup.requested.order == panel.order
          }) else {
             continue;
          };
@@ -1468,12 +1482,12 @@ fn same_panel_identity(a: Panel, b: Panel) -> bool {
 fn matching_popup_index(popups: &[Box<Popup>], panel: Panel) -> Option<usize> {
    popups
       .iter()
-      .position(|popup| same_panel_identity(popup.requested, panel)
-         && same_panel_rect(popup.requested, panel))
+      .position(|popup| {
+         same_panel_identity(popup.requested, panel) && same_panel_rect(popup.requested, panel)
+      })
       .or_else(|| {
          popups.iter().position(|popup| {
-            same_panel_identity(popup.requested, panel)
-               && popup.requested.order == panel.order
+            same_panel_identity(popup.requested, panel) && popup.requested.order == panel.order
          })
       })
       .or_else(|| {
