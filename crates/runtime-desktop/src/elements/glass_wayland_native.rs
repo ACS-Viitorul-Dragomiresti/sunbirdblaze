@@ -498,25 +498,30 @@ thread_local! {
    static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
 }
 
+#[repr(C)]
 struct RegistryListener {
    global:        unsafe extern "C" fn(*mut c_void, *mut c_void, u32, *const c_char, u32),
    global_remove: unsafe extern "C" fn(*mut c_void, *mut c_void, u32),
 }
 
+#[repr(C)]
 struct XdgSurfaceListener {
    configure: unsafe extern "C" fn(*mut c_void, *mut c_void, u32),
 }
 
+#[repr(C)]
 struct XdgPopupListener {
    configure:    unsafe extern "C" fn(*mut c_void, *mut c_void, i32, i32, i32, i32),
    popup_done:   unsafe extern "C" fn(*mut c_void, *mut c_void),
    repositioned: unsafe extern "C" fn(*mut c_void, *mut c_void, u32),
 }
 
+#[repr(C)]
 struct BufferListener {
    release: unsafe extern "C" fn(*mut c_void, *mut c_void),
 }
 
+#[repr(C)]
 struct ExtManagerListener {
    capabilities: unsafe extern "C" fn(*mut c_void, *mut c_void, u32),
 }
@@ -577,7 +582,7 @@ unsafe extern "C" fn wm_ping(_data: *mut c_void, proxy: *mut c_void, serial: u32
 }
 
 type WmBaseListener = unsafe extern "C" fn(*mut c_void, *mut c_void, u32);
-static WM_BASE_LISTENER: [Option<WmBaseListener>; 1] = [Some(wm_ping)];
+static WM_BASE_LISTENER: [WmBaseListener; 1] = [wm_ping];
 
 unsafe extern "C" fn popup_surface_configure(data: *mut c_void, proxy: *mut c_void, serial: u32) {
    let _ = proxy;
