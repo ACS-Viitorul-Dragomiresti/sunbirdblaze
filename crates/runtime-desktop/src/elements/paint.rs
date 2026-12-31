@@ -265,7 +265,10 @@ unsafe fn repaint(kind: usize, x: &mut [usize; INTS]) {
             // surface; make the source fill transparent so foreground
             // children remain visible through the popup's cut-outs.
 #[cfg(target_os = "linux")]
-            if super::glass_wayland::overlay_ready() {
+            if super::glass_wayland::overlay_ready_for(
+               window,
+               quad.get(quad.shape.bounds),
+            ) {
                quad.set(quad.shape.solid(), [0.0; 4]);
             }
          }
