@@ -710,7 +710,9 @@ pub mod linux {
             (!class.is_null()).then(|| CStr::from_ptr(class))
          }
       });
-      if class.is_some_and(|class| class == c"xdg_surface") {
+      if class.is_some_and(|class| class == c"wl_surface") {
+         crate::elements::glass_wayland::note_surface(proxy);
+      } else if class.is_some_and(|class| class == c"xdg_surface") {
          crate::elements::glass_wayland::note_xdg_surface(proxy);
       }
       let dispatcher = match class {
@@ -786,6 +788,11 @@ pub mod linux {
          Some([x, y]) => format!("{x},{y},{down},{focused},{scale}"),
          None => format!("none,{down},{focused},{scale}"),
       })
+   }
+
+   /// Returns the physical-pixel scale tracked for a Wayland surface.
+   pub fn surface_scale(surface: usize) -> f32 {
+      input::read(input::Window::Wayland(surface)).scale
    }
 
    /// The pointer now, for `phoenix_ui_desktop`'s drags, in the points GPUI
