@@ -994,7 +994,7 @@ impl State {
    /// Repositions an existing xdg_popup without destroying its Wayland
    /// surface. xdg_popup.reposition was added in xdg_wm_base version 3.
    fn reposition_popup(&self, popup: &mut Popup, panel: Panel, scale: f32) -> bool {
-      if self.wm_base_version < 3 || popup.done {
+      if self.wm_base_version < 3 || popup.done || !popup.configured {
          return false;
       }
       let Some(positioner) = self.create_positioner(panel, scale) else {
@@ -1463,10 +1463,6 @@ impl State {
 
 fn same_panel_identity(a: Panel, b: Panel) -> bool {
    a.window == b.window && a.identity == b.identity
-}
-
-fn same_panel_key(a: Panel, b: Panel) -> bool {
-   same_panel_identity(a, b) && a.order == b.order
 }
 
 fn matching_popup_index(popups: &[Box<Popup>], panel: Panel) -> Option<usize> {
