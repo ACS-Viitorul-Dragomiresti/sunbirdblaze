@@ -1,0 +1,37 @@
+name: liquid-glass
+
+on:
+  push:
+    branches:
+      - feat/per-element-liquid-glass
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: liquid-glass-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  parser-and-desktop-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+
+      - name: Test theme parser and desktop runtime
+        run: nix develop --command cargo test --profile dev-fast -p phoenix-themes -p phoenix-runtime-desktop
+
+      - name: Check formatting
+        run: nix develop --command cargo fmt --all -- --check
