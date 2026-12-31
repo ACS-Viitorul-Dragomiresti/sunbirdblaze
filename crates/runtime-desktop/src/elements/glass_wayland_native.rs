@@ -403,12 +403,15 @@ unsafe fn bind(
       u64::from(version),
       0,
    ];
+   // This parameter is the registry proxy version; the new object's version
+   // is carried separately in the third wire argument above.
+   let registry_version = unsafe { (api.get_version)(registry) };
    unsafe {
       (api.marshal)(
          registry,
          REGISTRY_BIND,
          interface,
-         version,
+         registry_version,
          0,
          args.as_mut_ptr(),
       )
@@ -459,7 +462,7 @@ impl Popup {
          blur_is_kde: false,
          requested: panel,
          scale,
-         buffer_scale: scale.round().clamp(1.0, 4.0),
+         buffer_scale: scale.ceil().clamp(1.0, 4.0),
          actual_x: (panel.bounds.x / scale).round() as i32,
          actual_y: (panel.bounds.y / scale).round() as i32,
          actual_width: (panel.bounds.width / scale).round() as i32,
@@ -845,7 +848,7 @@ impl State {
             ptr::null(),
             &mut anchor,
          );
-         let mut gravity = [5_u64]; // extend down and right from the anchor
+         let mut gravity = [8_u64]; // bottom-right from the panel's top-left anchor
          self.request(
             popup.positioner,
             XDG_POSITIONER_SET_GRAVITY,
@@ -1301,12 +1304,18 @@ impl State {
       }
 
       let panels = frame.panels.iter().take(6).copied().collect::<Vec<_>>();
+      let parent_surface = glass_wayland::parent_surface();
+      let scale = if parent_surface.is_null() {
+         1.0
+      } else {
+         crate::shortcuts::linux::surface_scale(parent_surface.addr()).clamp(1.0, 4.0)
+      };
       if panels.len() != self.popups.len()
-         || self
-            .popups
-            .iter()
-            .zip(&panels)
-            .any(|(popup, panel)| !same_panel_rect(popup.requested, *panel) || popup.done)
+         || self.popups.iter().zip(&panels).any(|(popup, panel)| {
+            !same_panel_rect(popup.requested, *panel)
+               || popup.done
+               || (popup.scale - scale).abs() > 0.01
+         })
       {
          let old = std::mem::take(&mut self.popups);
          for popup in old {
@@ -1314,12 +1323,6 @@ impl State {
          }
          let mut created = false;
          for panel in panels.iter().copied() {
-            let surface = glass_wayland::parent_surface();
-            let scale = if surface.is_null() {
-               1.0
-            } else {
-               crate::shortcuts::linux::surface_scale(surface.addr()).clamp(1.0, 4.0)
-            };
             if let Some(popup) = self.create_popup(panel, scale) {
                self.popups.push(popup);
                created = true;
