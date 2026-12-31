@@ -587,6 +587,7 @@ mod tests {
    #[test]
    fn each_target_takes_what_it_can_do_and_refuses_the_rest() {
       let said = [
+         ('B', "backdrop-filter", "blur(18px)"),
          ('b', "background", "#000"),
          ('T', "background-tint", "#fff"),
          ('c', "color", "#fff"),
@@ -613,13 +614,13 @@ mod tests {
          ('A', "app-region", "drag"),
       ];
       for (target, set, hover) in [
-         (Target::Div, "bTckwrpmigsnoaxvdGWRXA", "bTckwrpmigsnoaxvdGWRX"),
+         (Target::Div, "BbTckwrpmigsnoaxvdGWRXA", "BbTckwrpmigsnoaxvdGWRX"),
          (Target::Svg, "csod", ""),
          (Target::Node, "pmigsnadR", ""),
          (Target::Text, "c", ""),
          (Target::Icon, "c", ""),
          (Target::Image, "r", ""),
-         (Target::Box, "bTkwr", ""),
+         (Target::Box, "BbTkwr", ""),
          (Target::Before, "bckwrpisoaft", ""),
          (Target::After, "bckwrpisoaft", ""),
       ] {
