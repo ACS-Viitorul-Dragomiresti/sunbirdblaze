@@ -460,7 +460,7 @@ pub(crate) const fn accepts(target: Target, block: Block, prop: &Prop) -> bool {
    let font = matches!(prop, FontFamily(_) | FontSize(_) | FontWeight(_) | LineHeight(_));
    match (target, block) {
       (Target::Div, Block::Set) => !font && !matches!(prop, Content(_)),
-      (Target::Div, Block::Hover) => !font && !matches!(prop, Content(_) | Prop::Region(_)),
+      (Target::Div, Block::Hover) => !font && !matches!(prop, Content(_) | Prop::Region(_) | BackdropBlur(_)),
       (Target::Svg, Block::Set) => {
          matches!(prop, TextColor(_) | Size(Sizes::Size, ..) | Prop::Opacity(_) | Hidden)
       },
