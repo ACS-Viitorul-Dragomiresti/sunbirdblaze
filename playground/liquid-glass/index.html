@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Silverglass · Mocha Glass Lab</title>
+<style>
+:root {
+  color-scheme: dark;
+  --base: #11111b;
+  --mantle: #181825;
+  --crust: #0b0b13;
+  --surface0: #313244;
+  --surface1: #45475a;
+  --text: #cdd6f4;
+  --subtext: #a6adc8;
+  --overlay: #7f849c;
+  --mauve: #cba6f7;
+  --lavender: #b4befe;
+  --blue: #89b4fa;
+  --rose: #f5c2e7;
+  --green: #a6e3a1;
+  --blur: 18px;
+  --tint: .15;
+  --sat: 165%;
+  --contrast: 108%;
+  --radius: 26px;
+  --rim: .58;
+  --sheen: .34;
+  --shadow: .36;
+  --glass-fill: rgba(30, 30, 46, var(--tint));
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: var(--base);
+  color: var(--text);
+}
+* { box-sizing: border-box; }
+html, body { min-height: 100%; }
+body {
+  margin: 0;
+  padding: 28px;
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(203,166,247,.13), transparent 34rem),
+    radial-gradient(ellipse at 95% 78%, rgba(137,180,250,.10), transparent 32rem),
+    #11111b;
+}
+button, input { font: inherit; }
+button { color: inherit; }
+.shell { width: min(1540px, 100%); margin: 0 auto; }
+.header {
+  display:flex; align-items:center; justify-content:space-between; gap:20px;
+  margin: 0 0 20px; padding: 0 2px;
+}
+.brand { display:flex; align-items:center; gap:13px; }
+.brand-mark {
+  width:42px; height:42px; border-radius:14px; display:grid; place-items:center;
+  color:#1e1e2e; font-weight:900; font-size:19px;
+  background:linear-gradient(145deg,#e6d4ff,#b4befe 55%,#89b4fa);
+  box-shadow:0 6px 26px rgba(203,166,247,.18), inset 0 1px 1px #fff;
+}
+.brand h1 { margin:0; font-size:16px; letter-spacing:.02em; }
+.brand p { margin:3px 0 0; color:var(--overlay); font-size:12px; }
+.header-actions { display:flex; align-items:center; gap:9px; }
+.pill {
+  border:1px solid rgba(203,166,247,.18); border-radius:999px; padding:8px 12px;
+  color:#cba6f7; background:rgba(30,30,46,.55); font-size:11px; letter-spacing:.04em;
+}
+.action {
+  border:1px solid rgba(180,190,254,.18); border-radius:11px; padding:9px 12px;
+  color:var(--text); background:rgba(49,50,68,.55); cursor:pointer; font-size:12px;
+}
+.action:hover { border-color:rgba(203,166,247,.55); background:rgba(69,71,90,.68); }
+.layout { display:grid; grid-template-columns:minmax(0,1fr) 315px; gap:18px; align-items:start; }
+.stage {
+  min-height:780px; position:relative; overflow:hidden; isolation:isolate;
+  border-radius:24px; border:1px solid rgba(203,166,247,.10);
+  background:#151522; box-shadow:0 26px 90px rgba(0,0,0,.4);
+}
+.app {
+  position:absolute; inset:0; display:grid; grid-template-columns:68px 210px minmax(0,1fr);
+  background:
+    radial-gradient(ellipse at 80% 18%,rgba(203,166,247,.06),transparent 28rem),
+    linear-gradient(130deg,#171724,#171827 60%,#151824);
+}
+.servers {
+  display:flex; flex-direction:column; align-items:center; gap:12px; padding:16px 0;
+  background:rgba(10,10,18,.54); border-right:1px solid rgba(205,214,244,.06);
+}
+.server {
+  width:42px;height:42px;border-radius:15px;display:grid;place-items:center;
+  font-weight:700;color:#1e1e2e;background:linear-gradient(140deg,#cba6f7,#89b4fa);
+}
+.server.alt { color:#cdd6f4;background:linear-gradient(140deg,#45475a,#313244); }
+.server.green { color:#1e1e2e;background:linear-gradient(140deg,#a6e3a1,#94e2d5); }
+.server.active { border-radius:13px; box-shadow:0 0 0 2px #cba6f7,0 0 20px rgba(203,166,247,.25); }
+.server-sep { height:1px;width:28px;background:rgba(205,214,244,.13); }
+.channels {
+  padding:19px 13px; background:rgba(19,19,30,.50); border-right:1px solid rgba(205,214,244,.07);
+}
+.server-title { display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:700;padding:3px 5px 19px; }
+.channel-label { color:#777d98;font-size:10px;font-weight:700;letter-spacing:.1em;margin:15px 6px 8px; }
+.channel { padding:8px 10px;border-radius:8px;color:#9298b2;font-size:12px;margin:2px 0; }
+.channel.active { color:#e7dcff;background:rgba(203,166,247,.13);box-shadow:inset 2px 0 #cba6f7; }
+.member {display:flex;align-items:center;gap:8px;padding:7px 8px;color:#9da4bd;font-size:11px;}
+.dot {width:7px;height:7px;border-radius:50%;background:#a6e3a1;box-shadow:0 0 9px rgba(166,227,161,.3)}
+.chat { position:relative; min-width:0; display:flex; flex-direction:column; }
+.chat-head {
+ height:58px; flex:none; display:flex;align-items:center;gap:10px;padding:0 20px;
+ border-bottom:1px solid rgba(205,214,244,.07); color:#cdd6f4; font-size:13px;font-weight:650;
+ background:rgba(17,17,27,.28);
+}
+.chat-head .hash {color:#8f95ad;font-size:17px}
+.chat-head .topic {color:#777e98;font-weight:400;font-size:11px;margin-left:10px}
+.messages {padding:24px 24px 140px;display:flex;flex-direction:column;gap:21px;overflow:hidden;}
+.message {display:grid;grid-template-columns:36px minmax(0,1fr);gap:11px;max-width:760px;}
+.avatar {width:34px;height:34px;border-radius:12px;display:grid;place-items:center;font-size:11px;font-weight:800;color:#1e1e2e;}
+.a1{background:linear-gradient(135deg,#f5c2e7,#cba6f7)}.a2{background:linear-gradient(135deg,#89b4fa,#94e2d5)}.a3{background:linear-gradient(135deg,#f9e2af,#fab387)}.a4{background:linear-gradient(135deg,#a6e3a1,#94e2d5)}
+.msg-top {display:flex;align-items:baseline;gap:8px;margin:0 0 5px;}
+.name {font-size:12px;font-weight:700;color:#d9d9ed}.time{font-size:10px;color:#6f7691}
+.msg-text {font-size:12px;line-height:1.55;color:#aab1c9;}
+.msg-text strong{color:#d8d9ed;font-weight:650}
+.mention {color:#cba6f7;background:rgba(203,166,247,.11);padding:1px 4px;border-radius:4px;}
+.code {
+ display:inline-block;margin-top:8px;padding:10px 12px;border-radius:9px;
+ color:#b4befe;background:rgba(9,9,16,.68);border:1px solid rgba(205,214,244,.07);
+ font:11px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;
+}
+.art {
+  width:min(340px,100%);height:124px;margin-top:9px;border-radius:12px;overflow:hidden;position:relative;
+  background:
+    radial-gradient(ellipse at 72% 45%,rgba(245,194,231,.86),transparent 16%),
+    radial-gradient(ellipse at 36% 67%,rgba(137,180,250,.78),transparent 30%),
+    radial-gradient(ellipse at 50% 20%,rgba(203,166,247,.9),transparent 34%),
+    linear-gradient(135deg,#27213f,#171f3a 55%,#29203d);
+  box-shadow:inset 0 0 0 1px rgba(205,214,244,.11);
+}
+.art:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(128deg,transparent 0 19px,rgba(255,255,255,.07) 20px,transparent 21px 42px);mix-blend-mode:screen;}
+.art:after{content:"MOCHA / GLASS STUDY";position:absolute;left:14px;bottom:12px;font-size:9px;letter-spacing:.16em;color:rgba(255,255,255,.83);text-shadow:0 1px 6px #111;}
+.reactions{display:flex;gap:5px;margin-top:7px}.reaction{border:1px solid rgba(203,166,247,.2);background:rgba(203,166,247,.09);padding:3px 7px;border-radius:8px;font-size:10px;color:#cdd6f4}
+.typing {display:flex;align-items:center;gap:6px;color:#8990aa;font-size:10px;padding:6px 24px 13px;margin-top:auto}
+.typing-dots{display:flex;gap:3px}.typing-dots i{width:4px;height:4px;border-radius:50%;background:#cba6f7;display:block}
+.composer {
+ position:absolute;bottom:18px;left:22px;right:22px;height:48px;border-radius:14px;
+ display:flex;align-items:center;padding:0 14px;gap:10px;color:#717892;font-size:12px;
+ background:rgba(25,25,39,.85);border:1px solid rgba(205,214,244,.1);
+}
+.composer .plus{font-size:20px;color:#cba6f7}
+.composer .send{margin-left:auto;color:#b4befe;font-size:17px}
+/* The material under test. */
+.glass {
+  position:absolute; z-index:4; isolation:isolate; overflow:hidden;
+  border-radius:var(--radius);
+  background:var(--glass-fill);
+  -webkit-backdrop-filter:blur(var(--blur)) saturate(var(--sat)) contrast(var(--contrast));
+  backdrop-filter:blur(var(--blur)) saturate(var(--sat)) contrast(var(--contrast));
+  border:1px solid rgba(203,166,247,.18);
+  box-shadow:
+    0 24px 66px rgba(0,0,0,var(--shadow)),
+    0 5px 18px rgba(0,0,0,calc(var(--shadow) * .45)),
+    inset 0 1px 0 rgba(255,255,255,.13),
+    inset 1px 0 0 rgba(203,166,247,.10),
+    inset 0 -1px 0 rgba(8,8,18,.40);
+}
+.glass:before {
+ content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:3;
+ padding:1px;
+ background:linear-gradient(142deg,
+   rgba(255,255,255,calc(var(--rim) * .90)) 0%,
+   rgba(203,166,247,calc(var(--rim) * .64)) 13%,
+   rgba(180,190,254,calc(var(--rim) * .29)) 31%,
+   rgba(203,166,247,.08) 57%,
+   rgba(17,17,27,.02) 78%,
+   rgba(137,180,250,calc(var(--rim) * .22)) 100%);
+ -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+ -webkit-mask-composite:xor;mask-composite:exclude;
+}
+.glass:after {
+ content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:2;
+ background:
+   radial-gradient(115% 45% at 15% -7%,rgba(255,255,255,calc(var(--sheen) * .48)),transparent 56%),
+   linear-gradient(180deg,rgba(255,255,255,calc(var(--sheen) * .28)),transparent 17%,transparent 72%,rgba(9,9,18,.12));
+ box-shadow:inset 0 1px 0 rgba(255,255,255,calc(var(--sheen) * .50));
+}
+.glass-content{position:relative;z-index:4;height:100%;}
+.glass-toolbar {
+ position:absolute;z-index:5;top:17px;left:50%;transform:translateX(-50%);
+ height:36px;min-width:220px;border-radius:999px;padding:0 14px;
+ display:flex;align-items:center;justify-content:center;gap:9px;
+ background:rgba(30,30,46,.25);border:1px solid rgba(203,166,247,.17);
+ -webkit-backdrop-filter:blur(calc(var(--blur) * .8)) saturate(var(--sat));backdrop-filter:blur(calc(var(--blur) * .8)) saturate(var(--sat));
+ box-shadow:0 6px 22px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.12);
+ color:#e3daf5;font-size:10px;letter-spacing:.05em;
+}
+.glass-toolbar b{color:#cba6f7;font-size:12px}
+.glass-card {
+ top:182px;right:35px;width:286px;height:344px;
+}
+.card-head{display:flex;align-items:center;justify-content:space-between;padding:18px 18px 13px;border-bottom:1px solid rgba(203,166,247,.13)}
+.card-head strong{font-size:12px;letter-spacing:.02em}.card-head span{font-size:10px;color:#cba6f7}
+.card-body{padding:16px 18px}
+.card-kicker{font-size:9px;letter-spacing:.14em;color:#a6adc8;margin-bottom:8px}
+.card-title{font-size:20px;line-height:1.15;font-weight:720;letter-spacing:-.03em;color:#f0eafa;margin:0 0 10px}
+.card-copy{font-size:10px;line-height:1.65;color:#b6b5cf}
+.swatches{display:flex;gap:6px;margin:17px 0 15px}.swatch{flex:1;height:28px;border-radius:8px;border:1px solid rgba(255,255,255,.12)}
+.card-stat{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid rgba(203,166,247,.10);font-size:10px;color:#a6adc8}
+.card-stat strong{font-size:11px;color:#e3daf5;font-weight:650}
+.card-button{display:inline-flex;margin-top:13px;padding:8px 12px;border-radius:9px;background:rgba(203,166,247,.19);border:1px solid rgba(203,166,247,.34);font-size:10px;color:#e9ddff}
+.glass-note{position:absolute;left:30px;bottom:90px;z-index:5;width:225px;padding:13px 15px;border-radius:18px;background:rgba(30,30,46,.20);border:1px solid rgba(203,166,247,.15);-webkit-backdrop-filter:blur(var(--blur)) saturate(var(--sat));backdrop-filter:blur(var(--blur)) saturate(var(--sat));box-shadow:0 13px 34px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.12)}
+.glass-note small{color:#cba6f7;font-size:9px;letter-spacing:.12em}.glass-note p{font-size:10px;line-height:1.6;color:#ddd5ef;margin:6px 0 0}
+.controls {
+ position:sticky;top:18px;padding:18px;border-radius:20px;
+ background:linear-gradient(155deg,rgba(30,30,46,.94),rgba(24,24,37,.96));
+ border:1px solid rgba(203,166,247,.15);box-shadow:0 18px 50px rgba(0,0,0,.28);
+}
+.controls h2{margin:0;font-size:14px}.controls-intro{margin:6px 0 17px;color:#858ba5;font-size:10px;line-height:1.5}
+.control{margin:15px 0}.control-top{display:flex;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:10px;color:#c6c7dc}.value{font-variant-numeric:tabular-nums;color:#cba6f7;font-weight:650}
+input[type=range]{width:100%;accent-color:#cba6f7;cursor:pointer;height:4px}
+.toggle-row{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-top:1px solid rgba(203,166,247,.1);font-size:10px;color:#c6c7dc}
+.toggle{appearance:none;width:31px;height:18px;border-radius:999px;background:#45475a;position:relative;cursor:pointer;transition:background .18s}
+.toggle:before{content:"";position:absolute;width:12px;height:12px;left:3px;top:3px;border-radius:50%;background:#cdd6f4;transition:transform .18s}
+.toggle:checked{background:#9272c2}.toggle:checked:before{transform:translateX(13px);background:#fff}
+.control-actions{display:flex;gap:8px;margin-top:14px}.control-actions button{flex:1}
+.status{display:flex;align-items:center;gap:7px;margin-top:15px;font-size:9px;color:#8e95ad}
+.status-dot{width:7px;height:7px;border-radius:50%;background:#a6e3a1;box-shadow:0 0 10px rgba(166,227,161,.45)}
+.status.off .status-dot{background:#f38ba8;box-shadow:0 0 10px rgba(243,139,168,.4)}
+.disclaimer{margin:12px 2px 0;color:#6f7690;font-size:9px;line-height:1.55}
+.footer{display:flex;justify-content:space-between;gap:16px;margin:14px 2px 0;color:#707792;font-size:10px}
+.footer code{color:#b4befe}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+ .glass,.glass-toolbar,.glass-note{background:rgba(30,30,46,.94)!important}
+}
+@media (prefers-reduced-transparency: reduce) {
+ .glass,.glass-toolbar,.glass-note{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(30,30,46,.94)!important}
+}
+@media (prefers-contrast: more) {
+ .glass{border:1px solid rgba(205,214,244,.65);background:rgba(30,30,46,.86)}
+ .card-copy,.msg-text{color:#e2e5f4}
+}
+@media(max-width:1100px){.layout{grid-template-columns:1fr}.controls{position:relative;top:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px}.controls h2,.controls-intro,.toggle-row,.control-actions,.status,.disclaimer{grid-column:1/-1}}
+@media(max-width:720px){body{padding:14px}.stage{min-height:760px}.app{grid-template-columns:52px 150px minmax(0,1fr)}.servers .server{width:34px;height:34px}.channels{padding:16px 8px}.messages{padding:18px 13px 140px}.chat-head{padding:0 13px}.glass-card{right:12px;top:190px;width:250px}.glass-note{left:12px;width:190px}.glass-toolbar{top:12px}.controls{grid-template-columns:1fr}.controls>*{grid-column:1}}
+</style>
+</head>
+<body>
+<main class="shell">
+  <header class="header">
+    <div class="brand"><div class="brand-mark">S</div><div><h1>Silverglass <span style="color:#cba6f7">/</span> Mocha Glass Lab</h1><p>Browser material playground · visual prototype 01</p></div></div>
+    <div class="header-actions"><span class="pill">CATPPUCCIN MOCHA</span><button class="action" id="copyCss">Copy CSS values</button></div>
+  </header>
+  <div class="layout">
+    <section class="stage" aria-label="Liquid glass preview">
+      <div class="app">
+        <aside class="servers"><div class="server active">S</div><div class="server alt">✦</div><div class="server green">M</div><div class="server alt">⌘</div><div class="server-sep"></div><div class="server alt">+</div></aside>
+        <aside class="channels">
+          <div class="server-title">Silverglass <span style="color:#858ba5">⌄</span></div>
+          <div class="channel-label">TEXT CHANNELS</div>
+          <div class="channel"># welcome</div><div class="channel active"># general</div><div class="channel"># screenshots</div><div class="channel"># theme-lab</div><div class="channel"># linux</div>
+          <div class="channel-label" style="margin-top:24px">VOICE CHANNELS</div><div class="channel">◖ lounge</div><div class="channel">◖ music</div>
+          <div class="channel-label" style="margin-top:26px">ONLINE — 4</div>
+          <div class="member"><i class="dot"></i> Blaze</div><div class="member"><i class="dot" style="background:#cba6f7"></i> viitorul</div><div class="member"><i class="dot" style="background:#89b4fa"></i> luna</div><div class="member"><i class="dot" style="background:#f9e2af"></i> ash</div>
+        </aside>
+        <section class="chat">
+          <div class="chat-head"><span class="hash">#</span> general <span class="topic">A place for all things glass</span></div>
+          <div class="messages">
+            <article class="message"><div class="avatar a1">V</div><div><div class="msg-top"><span class="name">viitorul</span><span class="time">Today at 14:32</span></div><div class="msg-text">I pushed the new material study. The main thing is making the backdrop feel like it has actual depth, not just a purple overlay.</div><div class="code">backdrop-filter: blur(18px) saturate(165%);</div><div class="reactions"><span class="reaction">✨ 4</span><span class="reaction">💜 2</span></div></div></article>
+            <article class="message"><div class="avatar a2">B</div><div><div class="msg-top"><span class="name">Blaze</span><span class="time">Today at 14:34</span></div><div class="msg-text">The trick is keeping the actual content behind it visible, but softened. The panel should feel like a lens, not an opaque card.</div><div class="art"></div></div></article>
+            <article class="message"><div class="avatar a3">L</div><div><div class="msg-top"><span class="name">luna</span><span class="time">Today at 14:35</span></div><div class="msg-text">Try a warmer base with <strong>mauve edge reflections</strong>. Keep blue for secondary glints and don't let the entire interface turn purple.</div></div></article>
+            <article class="message"><div class="avatar a4">A</div><div><div class="msg-top"><span class="name">ash</span><span class="time">Today at 14:37</span></div><div class="msg-text">That top-left highlight should catch the eye, but the lower-right rim should almost disappear. Think thick glass, not a neon border.</div></div></article>
+            <article class="message"><div class="avatar a1">V</div><div><div class="msg-top"><span class="name">viitorul</span><span class="time">Today at 14:38</span></div><div class="msg-text">One more thing: scroll and movement behind the panel need to update the softened image immediately. Otherwise the effect feels fake.</div></div></article>
+          </div>
+          <div class="typing"><span class="typing-dots"><i></i><i></i><i></i></span> luna is thinking about gradients</div>
+          <div class="composer"><span class="plus">＋</span> Message #general <span class="send">☺　➤</span></div>
+        </section>
+      </div>
+      <div class="glass-toolbar"><b>◈</b> SILVERGLASS <span style="opacity:.42">/</span> LIVE MATERIAL <span style="color:#a6e3a1">●</span></div>
+      <section class="glass glass-card">
+        <div class="glass-content">
+          <div class="card-head"><strong>Material settings</strong><span>◈ Mocha</span></div>
+          <div class="card-body">
+            <div class="card-kicker">LIQUID GLASS / 01</div>
+            <h2 class="card-title">A softer way<br>to see through.</h2>
+            <p class="card-copy">A translucent surface that samples the world beneath it. The scene stays present, but light bends, edges catch, and depth becomes tangible.</p>
+            <div class="swatches"><div class="swatch" style="background:#1e1e2e"></div><div class="swatch" style="background:#313244"></div><div class="swatch" style="background:#cba6f7"></div><div class="swatch" style="background:#b4befe"></div><div class="swatch" style="background:#89b4fa"></div></div>
+            <div class="card-stat"><span>Backdrop softness</span><strong id="statBlur">18 px</strong></div>
+            <div class="card-stat"><span>Surface tint</span><strong id="statTint">15%</strong></div>
+            <div class="card-stat"><span>Optical finish</span><strong>Frosted / polished</strong></div>
+            <div class="card-button">Preview active material　↗</div>
+          </div>
+        </div>
+      </section>
+      <aside class="glass-note"><small>OPTICAL NOTE</small><p>Notice how the message text and artwork soften <em>inside</em> the surface while the panel typography remains crisp.</p></aside>
+    </section>
+    <aside class="controls">
+      <h2>Material controls</h2>
+      <p class="controls-intro">Adjust the browser's real backdrop-filter. Watch the chat and artwork through the floating panel.</p>
+      <div class="control"><div class="control-top"><label for="blur">Backdrop blur</label><span class="value" id="blurValue">18 px</span></div><input id="blur" type="range" min="0" max="36" value="18" step="1"></div>
+      <div class="control"><div class="control-top"><label for="tint">Mocha tint</label><span class="value" id="tintValue">15%</span></div><input id="tint" type="range" min="4" max="40" value="15" step="1"></div>
+      <div class="control"><div class="control-top"><label for="saturation">Saturation</label><span class="value" id="saturationValue">165%</span></div><input id="saturation" type="range" min="100" max="220" value="165" step="5"></div>
+      <div class="control"><div class="control-top"><label for="contrast">Contrast</label><span class="value" id="contrastValue">108%</span></div><input id="contrast" type="range" min="95" max="130" value="108" step="1"></div>
+      <div class="control"><div class="control-top"><label for="radius">Corner radius</label><span class="value" id="radiusValue">26 px</span></div><input id="radius" type="range" min="14" max="38" value="26" step="1"></div>
+      <div class="control"><div class="control-top"><label for="rim">Meniscus / edge light</label><span class="value" id="rimValue">58%</span></div><input id="rim" type="range" min="0" max="100" value="58" step="1"></div>
+      <div class="control"><div class="control-top"><label for="sheen">Specular sheen</label><span class="value" id="sheenValue">34%</span></div><input id="sheen" type="range" min="0" max="80" value="34" step="1"></div>
+      <div class="toggle-row"><label for="shadow">Glass depth / shadow</label><input class="toggle" id="shadow" type="checkbox" checked></div>
+      <div class="toggle-row"><label for="move">Animate background</label><input class="toggle" id="move" type="checkbox"></div>
+      <div class="control-actions"><button class="action" id="reset">Reset</button><button class="action" id="toggleOverlay">Hide labels</button></div>
+      <div class="status" id="supportStatus"><span class="status-dot"></span><span id="supportText">Checking browser backdrop-filter…</span></div>
+      <p class="disclaimer">This is a CSS material playground. It validates browser blur, tint, edge and sheen choices. It does not exercise Sunbird's native GPUI/WGPU renderer or prove in-window blur works in Phoenix.</p>
+    </aside>
+  </div>
+  <footer class="footer"><span>Silverglass / Mocha Glass · Material playground 01</span><span>Base <code>#1e1e2e</code> · Accent <code>#cba6f7</code></span></footer>
+</main>
+<script>
+const root=document.documentElement;
+const controls={
+ blur:{unit:' px',var:'--blur',format:v=>v+' px'},
+ tint:{unit:'%',var:'--tint',format:v=>v+'%'},
+ saturation:{unit:'%',var:'--sat',format:v=>v+'%'},
+ contrast:{unit:'%',var:'--contrast',format:v=>v+'%'},
+ radius:{unit:' px',var:'--radius',format:v=>v+' px'},
+ rim:{unit:'%',var:'--rim',format:v=>v+'%'},
+ sheen:{unit:'%',var:'--sheen',format:v=>v+'%'}
+};
+function setControl(id,value){
+ const c=controls[id]; const el=document.getElementById(id); el.value=value;
+ const n=Number(value); const css=id==='tint'||id==='rim'||id==='sheen'?(n/100).toFixed(2):c.format(n);
+ root.style.setProperty(c.var,id==='tint'||id==='rim'||id==='sheen'?String(n/100):id==='blur'||id==='radius'?n+'px':css);
+ document.getElementById(id+'Value').textContent=c.format(n);
+ if(id==='blur')document.getElementById('statBlur').textContent=n+' px';
+ if(id==='tint')document.getElementById('statTint').textContent=n+'%';
+}
+const defaults={blur:18,tint:15,saturation:165,contrast:108,radius:26,rim:58,sheen:34};
+Object.keys(defaults).forEach(id=>{
+ setControl(id,defaults[id]);
+ document.getElementById(id).addEventListener('input',e=>setControl(id,e.target.value));
+});
+document.getElementById('shadow').addEventListener('change',e=>root.style.setProperty('--shadow',e.target.checked?'.36':'0'));
+document.getElementById('move').addEventListener('change',e=>document.querySelector('.app').classList.toggle('moving',e.target.checked));
+let labels=true;
+document.getElementById('toggleOverlay').addEventListener('click',()=>{
+ labels=!labels;document.querySelectorAll('.glass-toolbar,.glass-note').forEach(el=>el.style.opacity=labels?'1':'0');
+ document.getElementById('toggleOverlay').textContent=labels?'Hide labels':'Show labels';
+});
+document.getElementById('reset').addEventListener('click',()=>{
+ Object.entries(defaults).forEach(([id,value])=>setControl(id,value));
+ document.getElementById('shadow').checked=true;root.style.setProperty('--shadow','.36');
+});
+document.getElementById('copyCss').addEventListener('click',async()=>{
+ const css=`backdrop-filter: blur(${document.getElementById('blur').value}px) saturate(${document.getElementById('saturation').value}%) contrast(${document.getElementById('contrast').value}%);\nbackground: rgba(30, 30, 46, ${Number(document.getElementById('tint').value)/100});\nborder-radius: ${document.getElementById('radius').value}px;`;
+ try{await navigator.clipboard.writeText(css);document.getElementById('copyCss').textContent='Copied';setTimeout(()=>document.getElementById('copyCss').textContent='Copy CSS values',1200)}catch(e){prompt('Copy these CSS values:',css)}
+});
+const supported=CSS.supports('backdrop-filter','blur(1px)')||CSS.supports('-webkit-backdrop-filter','blur(1px)');
+const status=document.getElementById('supportStatus');
+document.getElementById('supportText').textContent=supported?'Browser backdrop-filter supported · live blur active':'Browser backdrop-filter unavailable · fallback material shown';
+if(!supported)status.classList.add('off');
+// A very slow ambient shift makes it easy to tell that the sampled backdrop is live.
+const style=document.createElement('style');
+style.textContent=`.app.moving{animation:ambient 16s ease-in-out infinite alternate}@keyframes ambient{from{filter:hue-rotate(-5deg);transform:scale(1)}to{filter:hue-rotate(7deg);transform:scale(1.015)}}`;
+document.head.append(style);
+</script>
+</body>
+</html>
