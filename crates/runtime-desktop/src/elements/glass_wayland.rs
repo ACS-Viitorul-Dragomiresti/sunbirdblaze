@@ -212,18 +212,18 @@ pub fn take_frame() -> Frame {
 /// backend is initialized lazily once the main xdg_surface is available.
 pub fn present_frame() {
    let frame = take_frame();
-   if frame.panels.is_empty() || !active() {
+   if !active() && frame.panels.is_empty() {
+      super::glass_wayland_native::present(frame);
       return;
    }
-   if parent_xdg_surface().is_null() {
-      if !WARNED_NO_PARENT.swap(true, Ordering::Relaxed) {
-         log::warn!("liquid glass: no main Wayland xdg_surface was observed; per-element blur is unavailable");
-      }
+   if !parent_xdg_surface().is_null() {
+      WARNED_NO_PARENT.store(false, Ordering::Release);
+      super::glass_wayland_native::present(frame);
       return;
    }
-   // The popup backend is added below this geometry bridge. Keep the
-   // collected frame alive in the bridge rather than silently dropping it.
-   let _ = frame;
+   if !WARNED_NO_PARENT.swap(true, Ordering::Relaxed) {
+      log::warn!("liquid glass: no main Wayland xdg_surface was observed; per-element blur is unavailable");
+   }
 }
 
 /// Discard geometry when the active theme stops using backdrop-filter.
