@@ -12,7 +12,7 @@ use std::{
    ptr,
    sync::{
       OnceLock,
-      atomic::{AtomicU32, Ordering},
+      atomic::{AtomicBool, AtomicU32, Ordering},
    },
 };
 
@@ -141,8 +141,8 @@ static GLOBAL_SHM: AtomicU32 = AtomicU32::new(0);
 static GLOBAL_XDG_WM_BASE: AtomicU32 = AtomicU32::new(0);
 static GLOBAL_EXT_MANAGER: AtomicU32 = AtomicU32::new(0);
 static GLOBAL_KDE_MANAGER: AtomicU32 = AtomicU32::new(0);
-static REPORTED_NO_BLUR: std::sync::atomic::AtomicBool =
-   std::sync::atomic::AtomicBool::new(false);
+static REPORTED_NO_BLUR: AtomicBool = AtomicBool::new(false);
+static EXT_CAN_BLUR_NOW: AtomicBool = AtomicBool::new(false);
 
 fn api() -> Option<&'static Api> {
    static API: OnceLock<Option<Api>> = OnceLock::new();
@@ -422,6 +422,22 @@ struct BufferListener {
    release: unsafe extern "C" fn(*mut c_void, *mut c_void),
 }
 
+struct ExtManagerListener {
+   capabilities: unsafe extern "C" fn(*mut c_void, *mut c_void, u32),
+}
+
+unsafe extern "C" fn ext_capabilities(
+   _data: *mut c_void,
+   _manager: *mut c_void,
+   flags: u32,
+) {
+   EXT_CAN_BLUR_NOW.store(flags & 1 != 0, Ordering::Release);
+}
+
+static EXT_MANAGER_LISTENER: ExtManagerListener = ExtManagerListener {
+   capabilities: ext_capabilities,
+};
+
 unsafe extern "C" fn registry_global(
    _data: *mut c_void,
    _registry: *mut c_void,
@@ -611,11 +627,21 @@ impl State {
                bind(self.api, self.registry, ext, self.protocol.ext_manager, 1)
             };
             self.blur_is_kde = false;
+            if !self.blur_manager.is_null() {
+               unsafe {
+                  (self.api.add_listener)(
+                     self.blur_manager,
+                     (&raw const EXT_MANAGER_LISTENER).cast(),
+                     ptr::null_mut(),
+                  );
+               }
+            }
          } else if kde != 0 {
             self.blur_manager = unsafe {
                bind(self.api, self.registry, kde, self.protocol.kde_manager, 1)
             };
             self.blur_is_kde = true;
+            EXT_CAN_BLUR_NOW.store(true, Ordering::Release);
          }
       }
       if self.blur_manager.is_null() && !REPORTED_NO_BLUR.swap(true, Ordering::Relaxed) {
@@ -628,6 +654,7 @@ impl State {
          && !self.shm.is_null()
          && !self.wm_base.is_null()
          && !self.blur_manager.is_null()
+         && (self.blur_is_kde || EXT_CAN_BLUR_NOW.load(Ordering::Acquire))
    }
 
    unsafe fn request(
@@ -1024,6 +1051,10 @@ impl State {
       self.bind_globals();
       self.collect_retired_buffers();
       if !self.ready() {
+         let old = std::mem::take(&mut self.popups);
+         for popup in old {
+            self.destroy_popup(popup);
+         }
          return false;
       }
 
