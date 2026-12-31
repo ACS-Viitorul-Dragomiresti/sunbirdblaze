@@ -1083,10 +1083,19 @@ impl State {
       }
       self.popups = popups;
       unsafe { (self.api.flush)(self.display) };
-      !panels.is_empty() && self.popups.len() == panels.len() && self.popups.iter().all(|popup| {
-         popup.configured && !popup.done && !popup.blur_object.is_null()
-            && popup.buffer.is_some() && popup.material_hash != 0
-      })
+      let ready = !panels.is_empty()
+         && self.popups.len() == panels.len()
+         && self.popups.iter().all(|popup| {
+            popup.configured && !popup.done && !popup.blur_object.is_null()
+               && popup.buffer.is_some() && popup.material_hash != 0
+         });
+      // xdg_surface.configure arrives asynchronously after the initial
+      // commit. Ask GPUI for one more present so this private queue gets
+      // dispatched even when Discord's UI is otherwise idle.
+      if !ready && !panels.is_empty() {
+         crate::frames::present_again(true);
+      }
+      ready
    }
 }
 
