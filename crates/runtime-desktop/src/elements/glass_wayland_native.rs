@@ -1022,11 +1022,11 @@ impl State {
       }
    }
 
-   fn present(&mut self, frame: Frame) {
+   fn present(&mut self, frame: Frame) -> bool {
       self.bind_globals();
       self.collect_retired_buffers();
       if !self.ready() {
-         return;
+         return false;
       }
 
       let panels = frame.panels.iter().take(6).copied().collect::<Vec<_>>();
@@ -1036,7 +1036,12 @@ impl State {
          let old = std::mem::take(&mut self.popups);
          for popup in old { self.destroy_popup(popup); }
          for panel in panels.iter().copied() {
-            let scale = crate::shortcuts::linux::surface_scale(glass_wayland::parent_surface()).clamp(1.0, 4.0);
+            let surface = glass_wayland::parent_surface();
+            let scale = if surface.is_null() {
+               1.0
+            } else {
+               crate::shortcuts::linux::surface_scale(surface).clamp(1.0, 4.0)
+            };
             if let Some(popup) = self.create_popup(panel, scale) {
                self.popups.push(popup);
             }
@@ -1049,6 +1054,10 @@ impl State {
       }
       self.popups = popups;
       unsafe { (self.api.flush)(self.display) };
+      !panels.is_empty() && self.popups.len() == panels.len() && self.popups.iter().all(|popup| {
+         popup.configured && !popup.done && !popup.blur_object.is_null()
+            && popup.buffer.is_some() && popup.material_hash != 0
+      })
    }
 }
 
@@ -1164,19 +1173,17 @@ fn inside_rounded_rect(x: f32, y: f32, width: f32, height: f32, r: [f32; 4]) -> 
    true
 }
 
-pub fn present(frame: Frame) {
+pub fn present(frame: Frame) -> bool {
    let parent = glass_wayland::parent_xdg_surface();
    if parent.is_null() {
-      return;
+      return false;
    }
    STATE.with_borrow_mut(|state| {
       if state.is_none() {
          *state = State::new();
       }
-      if let Some(state) = state.as_mut() {
-         state.present(frame);
-      }
-   });
+      state.as_mut().is_some_and(|state| state.present(frame))
+   })
 }
 
 #[cfg(test)]
