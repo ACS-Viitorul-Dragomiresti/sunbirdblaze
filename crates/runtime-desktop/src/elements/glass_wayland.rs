@@ -265,7 +265,7 @@ pub fn present_frame() {
       // The parent quad was painted before this post-draw hook. Request one
       // more present so repaint can clear its fill only after this geometry
       // has a matching, configured compositor popup.
-      if ready && !was_ready {
+      if ready != was_ready {
          crate::frames::present_again(true);
       }
       return;
