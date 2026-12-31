@@ -95,10 +95,11 @@ pub fn active() -> bool {
 }
 
 /// True only when the KWin popup for this exact panel geometry is ready.
-pub fn overlay_ready_for(window: usize, bounds: [f32; 4]) -> bool {
+pub fn overlay_ready_for(window: usize, identity: u64, bounds: [f32; 4]) -> bool {
    READY_PANELS.with_borrow(|panels| {
       panels.iter().any(|panel| {
          panel.window == window
+            && panel.identity == identity
             && (panel.bounds.x - bounds[0]).abs() < 0.5
             && (panel.bounds.y - bounds[1]).abs() < 0.5
             && (panel.bounds.width - bounds[2]).abs() < 0.5
