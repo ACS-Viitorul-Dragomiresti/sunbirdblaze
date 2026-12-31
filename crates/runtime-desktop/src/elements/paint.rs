@@ -264,7 +264,10 @@ unsafe fn repaint(kind: usize, x: &mut [usize; INTS]) {
             // The compositor popup paints the material above the parent
             // surface; make the source fill transparent so foreground
             // children remain visible through the popup's cut-outs.
-            quad.set(quad.shape.solid(), [0.0; 4]);
+#[cfg(target_os = "linux")]
+            if super::glass_wayland::overlay_ready() {
+               quad.set(quad.shape.solid(), [0.0; 4]);
+            }
          }
          x[subject] = QUAD_COPY.with(|cell| {            cell.set(quad.bytes);
             cell.as_ptr() as usize
