@@ -80,6 +80,9 @@ thread_local! {
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static OVERLAY_READY: AtomicBool = AtomicBool::new(false);
+thread_local! {
+   static READY_PANELS: RefCell<Vec<Panel>> = const { RefCell::new(Vec::new()) };
+}
 static WARNED_NO_PARENT: AtomicBool = AtomicBool::new(false);
 static PARENT_XDG_SURFACE: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 static PARENT_WL_SURFACE: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
@@ -89,9 +92,18 @@ pub fn active() -> bool {
    ACTIVE.load(Ordering::Acquire)
 }
 
-/// True only after a KWin popup has a configured buffer and blur region.
-pub fn overlay_ready() -> bool {
-   OVERLAY_READY.load(Ordering::Acquire)
+/// True only when the KWin popup for this exact panel geometry is ready.
+pub fn overlay_ready_for(window: usize, bounds: [f32; 4]) -> bool {
+   if !OVERLAY_READY.load(Ordering::Acquire) {
+      return false;
+   }
+   READY_PANELS.with_borrow(|panels| panels.iter().any(|panel| {
+      panel.window == window
+         && (panel.bounds.x - bounds[0]).abs() < 0.5
+         && (panel.bounds.y - bounds[1]).abs() < 0.5
+         && (panel.bounds.width - bounds[2]).abs() < 0.5
+         && (panel.bounds.height - bounds[3]).abs() < 0.5
+   }))
 }
 
 /// Called by the theme flush when the current sheet changes.
@@ -235,16 +247,31 @@ pub fn present_frame() {
    let frame = take_frame();
    if !active() && frame.panels.is_empty() {
       OVERLAY_READY.store(false, Ordering::Release);
+      READY_PANELS.with_borrow_mut(Vec::clear);
       let _ = super::glass_wayland_native::present(frame);
       return;
    }
    if !parent_xdg_surface().is_null() {
       WARNED_NO_PARENT.store(false, Ordering::Release);
+      let panels = frame.panels.clone();
+      let was_ready = OVERLAY_READY.load(Ordering::Acquire);
       let ready = super::glass_wayland_native::present(frame);
+      if ready {
+         READY_PANELS.with_borrow_mut(|current| *current = panels);
+      } else {
+         READY_PANELS.with_borrow_mut(Vec::clear);
+      }
       OVERLAY_READY.store(ready, Ordering::Release);
+      // The parent quad was painted before this post-draw hook. Request one
+      // more present so repaint can clear its fill only after this geometry
+      // has a matching, configured compositor popup.
+      if ready && !was_ready {
+         crate::frames::present_again(true);
+      }
       return;
    }
    OVERLAY_READY.store(false, Ordering::Release);
+   READY_PANELS.with_borrow_mut(Vec::clear);
    if !WARNED_NO_PARENT.swap(true, Ordering::Relaxed) {
       log::warn!("liquid glass: no main Wayland xdg_surface was observed; per-element blur is unavailable");
    }
