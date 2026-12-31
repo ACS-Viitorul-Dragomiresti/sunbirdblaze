@@ -445,7 +445,7 @@ struct Popup {
    actual_height:    i32,
    configure_serial: Option<u32>,
    configured:       bool,
-   render_nudges:     u8,
+   render_nudges:    u8,
    done:             bool,
    buffer:           Option<Box<Buffer>>,
    material_hash:    u64,
@@ -1584,37 +1584,45 @@ mod tests {
    fn material_is_visible_around_sharp_foreground_cutouts() {
       let mut pixels = [0_u32; 32 * 24];
       let mut buffer = Buffer {
-         proxy: ptr::null_mut(),
-         data: pixels.as_mut_ptr().cast(),
-         len: pixels.len() * size_of::<u32>(),
-         width: 32,
-         height: 24,
+         proxy:    ptr::null_mut(),
+         data:     pixels.as_mut_ptr().cast(),
+         len:      pixels.len() * size_of::<u32>(),
+         width:    32,
+         height:   24,
          released: true,
       };
       let panel = Panel {
-         window: 1,
-         order: 1,
-         bounds: Rect {
-            x: 0.0,
-            y: 0.0,
-            width: 32.0,
+         window:      1,
+         order:       1,
+         bounds:      Rect {
+            x:      0.0,
+            y:      0.0,
+            width:  32.0,
             height: 24.0,
          },
-         radii: [6.0; 4],
+         radii:       [6.0; 4],
          blur_radius: 18.0,
-         tint: [0.67, 0.20, 0.15, 0.15],
+         tint:        [0.67, 0.20, 0.15, 0.15],
       };
       let holes = [Rect {
-         x: 12.0,
-         y: 8.0,
-         width: 6.0,
+         x:      12.0,
+         y:      8.0,
+         width:  6.0,
          height: 6.0,
       }];
 
       draw_material(&mut buffer, panel, 0, 0, 1.0, 1.0, &holes);
 
-      assert_ne!(pixels[6 * 32 + 8], 0, "glass material should fill the panel");
-      assert_eq!(pixels[10 * 32 + 14], 0, "foreground must remain transparent");
+      assert_ne!(
+         pixels[6 * 32 + 8],
+         0,
+         "glass material should fill the panel"
+      );
+      assert_eq!(
+         pixels[10 * 32 + 14],
+         0,
+         "foreground must remain transparent"
+      );
       assert_eq!(pixels[0], 0, "rounded panel corners must stay transparent");
    }
 }
