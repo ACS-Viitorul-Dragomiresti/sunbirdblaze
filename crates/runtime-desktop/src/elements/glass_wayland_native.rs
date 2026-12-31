@@ -873,6 +873,7 @@ impl State {
             &mut surface_args,
          );
          if popup.surface.is_null() {
+            self.destroy_popup(popup);
             return None;
          }
 
@@ -909,6 +910,7 @@ impl State {
             &mut xdg_surface_args,
          );
          if popup.xdg_surface.is_null() {
+            self.destroy_popup(popup);
             return None;
          }
 
@@ -921,6 +923,7 @@ impl State {
             &mut popup_args,
          );
          if popup.popup.is_null() {
+            self.destroy_popup(popup);
             return None;
          }
 
@@ -1250,7 +1253,7 @@ impl State {
 
    fn destroy_popup(&mut self, mut popup: Box<Popup>) {
       unsafe {
-         if !popup.surface.is_null() {
+         if !popup.surface.is_null() && !popup.popup.is_null() {
             let mut detach = [0_u64, 0, 0];
             self.request(popup.surface, SURFACE_ATTACH, ptr::null(), &mut detach);
             let mut commit = [0_u64];
